@@ -82,6 +82,50 @@ namespace VMUnityAutomation.Editor.Tests
         }
 
         [UnityTest]
+        public IEnumerator EmptyListReviewRejectsNativeCopyAndAcceptsTheAuthoredEmptyState()
+        {
+            var list = new ListView { name = "SavedRuns", selectionType = SelectionType.None };
+            list.makeItem = () => new Label();
+            list.bindItem = (row, index) => ((Label)row).text = (string)list.itemsSource[index];
+            list.itemsSource = Array.Empty<string>();
+            Place(list, 20, 145, 280, 125);
+            surface.Add(list);
+            yield return null;
+
+            var generated = list.Q<Label>(className: ListView.emptyLabelUssClassName);
+            Assert.That(generated, Is.Not.Null, "The negative control needs the actual native default label.");
+            Assert.That(generated.text, Is.Not.Empty);
+            var authored = new Label(generated.text) { name = "AuthoredCopy" };
+            Place(authored, 20, 280, 280, 32);
+            surface.Add(authored);
+            yield return null;
+
+            var original = Review();
+            AssertRule(original, VmUiExperienceAudit.NativeEmptyListLabelRule);
+            Assert.That(original.NativeEmptyListLabels, Is.EqualTo(1));
+            var finding = original.Findings.Single(item => item.Rule == VmUiExperienceAudit.NativeEmptyListLabelRule);
+            Assert.That(finding.Observed, Is.EqualTo(generated.text));
+            Assert.That(finding.Path, Is.Not.Empty);
+
+            generated.style.display = DisplayStyle.None;
+            authored.text = "No saved runs";
+            yield return null;
+            var repaired = Review();
+            AssertPass(repaired);
+            Assert.That(repaired.NativeEmptyListLabels, Is.EqualTo(1), "The hidden generated element is still inspected.");
+
+            list.itemsSource = new[] { "Saved run" };
+            yield return null;
+            var populated = Review();
+            AssertPass(populated);
+            Assert.That(populated.NativeEmptyListLabels, Is.Zero);
+
+            list.itemsSource = new List<string>();
+            yield return null;
+            AssertRule(Review(), VmUiExperienceAudit.NativeEmptyListLabelRule);
+        }
+
+        [UnityTest]
         public IEnumerator AlignmentIntentRejectsTopAlignedStretchedSeparatorAndAcceptsCenteredText()
         {
             var chord = new VisualElement();

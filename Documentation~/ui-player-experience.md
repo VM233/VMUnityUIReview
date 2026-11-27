@@ -101,6 +101,17 @@ qualification. Scaled game panels require their own actual-view replay.
 
 Measured rules cover ancestor visibility/opacity, finite layout, unintended viewport escape, native fixed-text overflow, configured hit size, center hit obstruction and supplied semantic expectations. Solid-color contrast can only be measured where its full background is known; textured/scene-backed pixels require image inspection. Title meaning, visual hierarchy, icon meaning, art direction, face quality and motion feel remain manual gates.
 
+The default presentation review flags a visible Unity-generated empty-list
+label with `native-empty-list-label`. It identifies the native list and
+scroll-viewport USS parts and reports the observed text and native element
+path. It uses resolved display, visibility, clipping and opacity from the
+existing text review. Game-authored empty states remain subject to the normal
+text and semantic rules. `NativeEmptyListLabels` counts the generated parts
+inspected, including parts hidden by the project's styling. Exercise the real
+empty state as well as populated and reopened views to prove applicable coverage.
+The check adds at most two native class lookups per selected element and uses
+the existing visibility, geometry, opacity and finding budgets.
+
 Semantic sources must consume actual eligibility/account/language/save owners. UI state is the observed value, not the source of the expected value. A report with no semantic sources cannot certify action eligibility or state/feedback consistency. Static Localization checks remain separate from real loaded-table and UI assertions.
 
 Native fixtures must pair controls that differ only in the tested mechanism: unclipped/clipped text, clear/occluded control, adequate/small hit target, visible/hidden ancestor, readable/ancestor-dimmed requirement and current/stale actual model value. Attach fixtures to a real native panel and restore every temporary object and panel in finally. A detached mocked rectangle is not runtime validation.

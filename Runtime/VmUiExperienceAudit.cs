@@ -8,6 +8,7 @@ namespace VMUnityAutomation.Runtime
 {
     public static class VmUiExperienceAudit
     {
+        public const string NativeEmptyListLabelRule = "native-empty-list-label";
         public const int MaximumPanelElements = 8192;
         public const int MaximumElements = 4096;
         public const int MaximumDepth = 64;
@@ -54,6 +55,9 @@ namespace VMUnityAutomation.Runtime
                 CheckBudget(watch);
                 if (options.GeometryOnly) continue;
                 var element = entry.Key;
+                bool nativeEmptyListLabel = element is Label && element.ClassListContains(ListView.emptyLabelUssClassName) &&
+                    element.hierarchy.parent?.ClassListContains(ScrollView.viewportUssClassName) == true;
+                if (nativeEmptyListLabel) report.NativeEmptyListLabels++;
                 if (!Displayed(element)) continue;
                 report.VisibleElements++;
                 Rect bounds = element.worldBound;
@@ -77,7 +81,7 @@ namespace VMUnityAutomation.Runtime
                 if (!scrollContent && !Contains(visible, bounds, options.GeometryTolerance))
                     Add(report, element, entry.Value, "ancestor-clipping", "An ancestor viewport clips visible text or a control.");
                 if (text && !InEditableField(element))
-                    CheckText((TextElement)element, entry.Value, report, options);
+                    CheckText((TextElement)element, entry.Value, report, options, nativeEmptyListLabel);
                 if (control && element.enabledInHierarchy && visible.Contains(bounds.center))
                     CheckControl(element, entry.Value, report, options);
             }
@@ -402,13 +406,18 @@ namespace VMUnityAutomation.Runtime
             return false;
         }
 
-        private static void CheckText(TextElement element, string path, VmUiAuditReport report, VmUiAuditOptions options)
+        private static void CheckText(TextElement element, string path, VmUiAuditReport report,
+            VmUiAuditOptions options, bool nativeEmptyListLabel)
         {
             report.MeasuredTexts++;
             report.InformationCompositionChecks++;
             if (VmUiContentAudit.IsFlatBlock(element.text))
                 Add(report, element, path, "flat-information-block", "One equally styled text field mixes at least five explicit content lines. Split semantic groups and their hierarchy at the content owner.");
             float opacity = EffectiveOpacity(element) * element.resolvedStyle.color.a;
+            if (nativeEmptyListLabel && opacity > 0 && !string.IsNullOrWhiteSpace(element.text))
+                Add(report, element, path, NativeEmptyListLabelRule,
+                    "Unity's default empty-list label is visible. Hide it or supply the game's own empty state.",
+                    owner: "UI Toolkit ListView", observed: element.text);
             if (opacity < options.MinimumTextOpacity)
                 Add(report, element, path, "unreadable-opacity", "Visible text is below the configured effective opacity.", opacity, options.MinimumTextOpacity);
             Rect content = element.contentRect;

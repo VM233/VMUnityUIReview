@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.35] - 2026-11-28
+
+- Report visible native empty-list placeholders in the standard player UI
+  audit, including their observed text and element path. Count inspected native
+  labels, including hidden ones, without imposing a wording rule on authored
+  empty states.
+- Cover native empty, hidden and populated lists and an empty state rebuilt
+  after population.
+
 ## [0.1.34] - 2026-11-17
 
 - Let natural-frame callers declare monotonic progress toward a destination.
