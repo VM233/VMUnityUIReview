@@ -42,9 +42,11 @@ Supply `themeStyleSheetPath` when the game uses a custom ThemeStyleSheet.
 The native Builder toolbar applies that imported asset in initialization mode,
 without writing a user or project theme override. The actual document theme and
 the canvas root's stylesheet membership must both agree before accepting layout
-or pixels. Missing assets reject before opening a window; changed native themes
-invalidate the preview. `themePreview` records the actual publication and paired
-restoration of the previous theme and the requested asset's native default flag.
+or pixels. Missing assets reject before opening a window. A change to the native
+theme invalidates the preview. `themePreview` records the actual publication
+and restoration of the previous theme. On Unity 6.7 the native toolbar uses the
+imported stylesheet's existing cascade priority throughout the preview. Earlier
+supported Editors restore the requested asset's native default flag as well.
 Every terminal path restores that state before window retirement, including
 capture failure, timeout, reload and shutdown. Omission keeps the current theme.
 Canvas fit or nonblank pixels alone do not establish theme fidelity.

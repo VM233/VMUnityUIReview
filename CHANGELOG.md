@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.38] - 2026-12-10
+
+- Require Automation 0.7.17 for Unity 6.7 native UI Builder previews with a game theme or runtime PanelSettings.
+- Check the imported theme's native priority during and after the preview.
+
 ## [0.1.37] - 2026-12-10
 
 - Restore USS and UXML checks on Unity 6.7 using the current computed-style lifecycle and theme cascade priorities.

@@ -286,8 +286,14 @@ namespace VMUnityAutomation.Editor.Tests
             var adoptionFailure = adoption.Open(new Dictionary<string, object>());
             owned = adoption.Window;
             Assert.That(adoptionFailure, Is.Null);
-            var defaultFlag = typeof(StyleSheet).GetProperty("isDefaultStyleSheet", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            bool beforeFlag = (bool)defaultFlag.GetValue(requested);
+            const BindingFlags themePropertyFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+#if UNITY_6000_7_OR_NEWER
+            var themeCascadeState = typeof(StyleSheet).GetProperty("priority", themePropertyFlags);
+#else
+            var themeCascadeState = typeof(StyleSheet).GetProperty("isDefaultStyleSheet", themePropertyFlags);
+#endif
+            Assert.That(themeCascadeState, Is.Not.Null);
+            object beforeThemeCascade = themeCascadeState.GetValue(requested);
             var scope = new VmUIBuilderDocumentBinding.ThemeScope(binding, owned, requested, settings);
             var spritePixels = scope.Root.panel.GetType().GetProperty("referenceSpritePixelsPerUnit", BindingFlags.Instance | BindingFlags.Public);
             float beforePixels = (float)spritePixels.GetValue(scope.Root.panel);
@@ -297,6 +303,9 @@ namespace VMUnityAutomation.Editor.Tests
                 yield return null;
                 scope.Verify();
                 Assert.That((float)spritePixels.GetValue(scope.Root.panel), Is.EqualTo(32));
+#if UNITY_6000_7_OR_NEWER
+                Assert.That(themeCascadeState.GetValue(requested), Is.EqualTo(beforeThemeCascade));
+#endif
                 spritePixels.SetValue(scope.Root.panel, 48f);
                 Assert.Throws<InvalidOperationException>(() => scope.Verify(), "A changed native Sprite scale must invalidate the preview.");
                 spritePixels.SetValue(scope.Root.panel, 32f);
@@ -317,7 +326,7 @@ namespace VMUnityAutomation.Editor.Tests
             Assert.That(scope.Receipt["restored"], Is.True);
             Assert.That(scope.Receipt["referenceSpritePixelsPerUnitRestored"], Is.True);
             Assert.That((float)spritePixels.GetValue(scope.Root.panel), Is.EqualTo(beforePixels));
-            Assert.That((bool)defaultFlag.GetValue(requested), Is.EqualTo(beforeFlag));
+            Assert.That(themeCascadeState.GetValue(requested), Is.EqualTo(beforeThemeCascade));
             Assert.That(binding.Read(owned).HasUnsavedChanges, Is.False);
         }
 
