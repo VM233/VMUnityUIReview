@@ -302,11 +302,17 @@ authored visual or clipping box. The suppression appears in the report when
 
 ## Unity 6.7 style adoption
 
-The Unity stylesheet and UXML layout gates include the imported Unity diagnostics,
-authored theme stylesheets, and the legacy background-gradient declaration. The
-asset-import coordinator republishes UXML layout checks when the shared stylesheet
-graph changes. A stylesheet can change layout owned by another document through
-its theme, imports, or a shared layout class.
+The Unity stylesheet and UXML layout gates include the native import log with
+its available source locations, authored theme stylesheets, and the legacy
+background-gradient declaration. The asset-import coordinator republishes UXML
+layout checks when the shared stylesheet graph changes. A stylesheet can change
+layout owned by another document through its theme, imports, or a shared layout
+class.
+
+Unity's computed style reader qualifies literal gradient declarations for the
+audit and migration. Gradient expressions that depend on panel variables
+require a source check in that panel before migration. Native feedback
+checks use hosts with qualified source and theme dependencies.
 
 `uitoolkit/migrate-legacy-gradients` reads the configured authoring scope. It
 reports the original declaration location in a dry run and applies the same edit
@@ -320,9 +326,10 @@ native importer for publication and verifies the result before reporting an edit
 
 The migration admits at most 4,096 source files, 512 KiB per source and 16 MiB
 of source bytes per request. It walks each source and its declarations once for
-planning, produces at most 256 findings and applies at most 32 changed files in
-one batch. Asset publications occur on the Editor thread with one synchronous
-Unity import per changed asset. A rejected asset reimports its original bytes
+each property check, produces at most 256 findings and applies at most 32
+changed files in one batch. Each candidate uses one transient native style read.
+Asset publications occur on the Editor thread with one synchronous Unity import
+per changed asset. A rejected asset reimports its original bytes
 once. The plan holds the original and replacement bytes of changed files and
 the source mapping of one current UXML attribute. Import-triggered layout
 checks reuse the existing coalesced batch and native feedback owner.

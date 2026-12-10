@@ -35,6 +35,10 @@ namespace VMUnityAutomation.Editor
             return result;
         }
 
+#if UNITY_6000_7_OR_NEWER
+        internal static bool? CanReadGradient(string value) => contract.CanReadGradient(value);
+#endif
+
         internal static Type RequireUniqueLoadedType(string fullName)
         {
             var matches = VmEditorAssemblyContext.GetLoadedAssemblies()
@@ -60,6 +64,9 @@ namespace VMUnityAutomation.Editor
             private readonly FieldInfo requiresVariableResolve;
             private readonly ConstructorInfo propertyReaderConstructor;
             private readonly MethodInfo setInlineContext;
+#if UNITY_6000_7_OR_NEWER
+            private readonly MethodInfo readBackgroundGradient;
+#endif
 #if UNITY_6000_5_OR_NEWER
             private readonly object emptyVariableContext;
 #endif
@@ -112,6 +119,9 @@ namespace VMUnityAutomation.Editor
                     "requireVariableResolve", INSTANCE_MEMBERS);
 
                 propertyReaderConstructor = RequireConstructor(propertyReaderType);
+#if UNITY_6000_7_OR_NEWER
+                readBackgroundGradient = RequireMethod(propertyReaderType, "ReadBackgroundGradient", INSTANCE_MEMBERS, 1);
+#endif
 #if UNITY_6000_5_OR_NEWER
                 setInlineContext = RequireMethod(propertyReaderType,
                     "SetInlineContext", INSTANCE_MEMBERS, 4);
@@ -153,15 +163,7 @@ namespace VMUnityAutomation.Editor
                 var styleSheet = ScriptableObject.CreateInstance<StyleSheet>();
                 try
                 {
-                    var importer = importerConstructor.Invoke(null);
-                    importStyleSheet.Invoke(importer, new object[]
-                    {
-                        styleSheet,
-                        $".vm-automation-initial-style {{ {property}: {value}; }}"
-                    });
-
-                    var properties = ReadSingleRuleProperties(styleSheet,
-                        property, value);
+                    var properties = ImportSingleDeclaration(styleSheet, property, value);
                     var styleProperty = properties.GetValue(0);
                     if ((bool)requiresVariableResolve.GetValue(styleProperty))
                     {
@@ -174,22 +176,57 @@ namespace VMUnityAutomation.Editor
                         return false;
                     }
 
-                    var reader = propertyReaderConstructor.Invoke(null);
-#if UNITY_6000_5_OR_NEWER
-                    setInlineContext.Invoke(reader, new[]
-                    {
-                        styleSheet, properties, emptyVariableContext, (object)1f
-                    });
-#else
-                    setInlineContext.Invoke(reader,
-                        new object[] { styleSheet, properties, 1f });
-#endif
-                    return ApplyingDeclarationLeavesInitialStyleUnchanged(reader);
+                    return ApplyingDeclarationLeavesInitialStyleUnchanged(CreateReader(styleSheet, properties));
                 }
                 finally
                 {
                     UnityEngine.Object.DestroyImmediate(styleSheet);
                 }
+            }
+
+#if UNITY_6000_7_OR_NEWER
+            internal bool? CanReadGradient(string value)
+            {
+                var styleSheet = ScriptableObject.CreateInstance<StyleSheet>();
+                try
+                {
+                    var properties = ImportSingleDeclaration(styleSheet, "background-image", value);
+                    if ((bool)requiresVariableResolve.GetValue(properties.GetValue(0)))
+                        return null;
+                    var reader = CreateReader(styleSheet, properties);
+                    var gradient = (BackgroundGradient)readBackgroundGradient.Invoke(reader, new object[] { 0 });
+                    return !gradient.IsEmpty();
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(styleSheet);
+                }
+            }
+#endif
+
+            private Array ImportSingleDeclaration(StyleSheet styleSheet, string property, string value)
+            {
+                var importer = importerConstructor.Invoke(null);
+                importStyleSheet.Invoke(importer, new object[]
+                {
+                    styleSheet,
+                    $".vm-automation-initial-style {{ {property}: {value}; }}"
+                });
+                return ReadSingleRuleProperties(styleSheet, property, value);
+            }
+
+            private object CreateReader(StyleSheet styleSheet, Array properties)
+            {
+                var reader = propertyReaderConstructor.Invoke(null);
+#if UNITY_6000_5_OR_NEWER
+                setInlineContext.Invoke(reader, new[]
+                {
+                    styleSheet, properties, emptyVariableContext, (object)1f
+                });
+#else
+                setInlineContext.Invoke(reader, new object[] { styleSheet, properties, 1f });
+#endif
+                return reader;
             }
 
             private Array ReadSingleRuleProperties(StyleSheet styleSheet,

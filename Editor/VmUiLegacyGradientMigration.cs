@@ -5,7 +5,6 @@ using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.UIElements;
 using static VMUnityAutomation.Editor.VmAutomationUIToolkitAuditUtility;
 
 namespace VMUnityAutomation.Editor
@@ -66,7 +65,7 @@ namespace VMUnityAutomation.Editor
                         changes.Add(new Change(path, fullPath, bytes,
                             EncodeSource(VmUiLegacyGradientSource.Replace(source, edits), hasBom)));
                 }
-                catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException ||
+                catch (Exception exception) when (exception is InvalidDataException || exception is IOException || exception is UnauthorizedAccessException ||
                                                    exception is ArgumentException || exception is System.Xml.XmlException)
                 {
                     report.Add(path, 1, "blocked", exception.Message);
@@ -81,30 +80,6 @@ namespace VMUnityAutomation.Editor
                 report.Complete(change.Path, Publish(change));
             return report;
         }
-
-        internal static string NativeIssue(string path)
-        {
-#if UNITY_6000_7_OR_NEWER
-            if (IsStyleSheetPath(path))
-            {
-                var sheet = AssetDatabase.LoadAssetAtPath<StyleSheet>(path);
-                return ImportSeverity(sheet != null, sheet != null && sheet.importedWithErrors,
-                    sheet != null && sheet.importedWithWarnings);
-            }
-            var layout = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(path);
-            return ImportSeverity(layout != null, layout != null && layout.importedWithErrors,
-                layout != null && layout.importedWithWarnings);
-#else
-            return null;
-#endif
-        }
-
-        private static string ImportSeverity(bool exists, bool errors, bool warnings) =>
-            !exists || errors ? "error" : warnings ? "warning" : null;
-
-        internal static string NativeIssueMessage(string severity) => severity == "error"
-            ? "Unity reported an import error or did not produce a UI asset. See the importer details in the Console."
-            : "Unity reported an import warning. See the importer details in the Console.";
 
         internal static bool IsMigrationPath(string path) =>
             IsStyleSheetPath(path) || path.EndsWith(".uxml", StringComparison.OrdinalIgnoreCase);
@@ -166,12 +141,12 @@ namespace VMUnityAutomation.Editor
                 ReplaceSource(change.FullPath, change.After);
                 published = true;
                 Reimport(change.Path);
-                string severity = NativeIssue(change.Path);
-                if (severity == null && AssetDatabase.AssetPathToGUID(change.Path) == guid &&
+                var issue = VmUiNativeImportDiagnostics.Read(change.Path).FirstOrDefault();
+                if (issue == null && AssetDatabase.AssetPathToGUID(change.Path) == guid &&
                     ReadSource(change.FullPath).SequenceEqual(change.After))
                     return null;
-                throw new InvalidDataException(severity == null
-                    ? "Unity returned a different asset identity or the source changed during import." : NativeIssueMessage(severity));
+                throw new InvalidDataException(issue?.Message ??
+                    "Unity returned a different asset identity or the source changed during import.");
             }
             catch (Exception failure)
             {
@@ -249,50 +224,6 @@ namespace VMUnityAutomation.Editor
                     if (failure != null)
                         row["message"] = failure;
                 }
-            }
-        }
-    }
-
-    [VmProjectTool("uitoolkit/migrate-legacy-gradients",
-        Description = "Inspect USS, TSS and UXML for Unity's retired experimental background gradient in the configured Assets scope. Apply rewrites unambiguous authored linear or radial gradients, verifies Unity import and retains the same asset GUID.",
-        InputSchemaJson = InputSchema, OutputSchemaJson = OutputSchema, MutatesAssets = true,
-        SideEffects = VmProjectToolSideEffect.ReadsProjectState | VmProjectToolSideEffect.WritesAssets,
-        ErrorCodes = new[] { "legacy_gradient_migration_unavailable" },
-        CompletionEvidence = "Each migrated source keeps its original GUID and has verified Unity importer diagnostics. Findings identify the paths, source lines and any blocked declarations.")]
-    public sealed class VmUiLegacyGradientMigrationTool : IVmProjectTool
-    {
-        private const string InputSchema = @"{""type"":""object"",""additionalProperties"":false,""properties"":{
-            ""apply"":{""type"":""boolean"",""description"":""Write eligible sources in stable Edit Mode. Defaults to preview.""},
-            ""paths"":{""type"":""array"",""minItems"":1,""maxItems"":4096,""uniqueItems"":true,""items"":{""type"":""string"",""minLength"":1,""maxLength"":1024}}}}";
-        private const string OutputSchema = @"{""type"":""object"",""additionalProperties"":false,
-            ""required"":[""success"",""applied"",""scannedFiles"",""legacyDeclarations"",""changedFiles"",""blockedFiles"",""findings""],
-            ""properties"":{""success"":{""type"":""boolean""},""applied"":{""type"":""boolean""},
-            ""scannedFiles"":{""type"":""integer""},""legacyDeclarations"":{""type"":""integer""},
-            ""changedFiles"":{""type"":""integer""},""blockedFiles"":{""type"":""integer""},
-            ""findings"":{""type"":""array"",""maxItems"":256,""items"":{""type"":""object"",""additionalProperties"":false,
-            ""required"":[""path"",""line"",""status"",""message""],""properties"":{""path"":{""type"":""string""},
-            ""line"":{""type"":""integer""},""status"":{""enum"":[""pending"",""migrated"",""blocked""]},""message"":{""type"":""string""}}}}}}";
-
-        public object Execute(Dictionary<string, object> args)
-        {
-            try
-            {
-                bool apply = GetBool(args, "apply");
-                var options = VmAutomationUIToolkitAuditOptions.FromProjectSettings(
-                    VmAutomationUIToolkitAuditProjectSettings.Load());
-                var report = VmUiLegacyGradientMigration.Run(args.ContainsKey("paths") ? GetStringList(args, "paths") :
-                    null, options, apply);
-                return new Dictionary<string, object>
-                {
-                    { "success", report.BlockedFiles == 0 }, { "applied", apply },
-                    { "scannedFiles", report.ScannedFiles }, { "legacyDeclarations", report.LegacyDeclarations },
-                    { "changedFiles", report.ChangedFiles }, { "blockedFiles", report.BlockedFiles },
-                    { "findings", report.Findings }
-                };
-            }
-            catch (Exception failure) when (failure is IOException || failure is InvalidOperationException)
-            {
-                throw new VmProjectToolException("legacy_gradient_migration_unavailable", failure.Message);
             }
         }
     }

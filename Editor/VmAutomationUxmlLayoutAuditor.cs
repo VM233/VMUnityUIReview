@@ -186,25 +186,31 @@ namespace VMUnityAutomation.Editor
             report.ScannedUxmlCount = targetPaths.Count;
             report.IndexedUxmlCount = allUxmlPaths.Count;
 
+            var rejectedSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var path in targetPaths)
             {
                 try
                 {
-                    string severity = VmUiLegacyGradientMigration.NativeIssue(path);
-                    if (severity != null)
+                    foreach (var issue in VmUiNativeImportDiagnostics.Read(path))
+                    {
+                        rejectedSources.Add(path);
                         report.Record(new VmAutomationUxmlLayoutAuditIssue
                         {
-                            AssetPath = path, Line = 1, Element = "", ElementName = "", Kind = "native-style-import",
-                            Severity = severity, Message = VmUiLegacyGradientMigration.NativeIssueMessage(severity)
+                            AssetPath = path, Line = issue.Line, Element = "", ElementName = "", Kind = "native-style-import",
+                            Severity = issue.Severity, Message = issue.Message
                         }, false);
-                    AuditText(path,
+                    }
+                    bool qualified = AuditText(path,
                         File.ReadAllText(VmAutomationUIToolkitAuditUtility.ToFullPath(path)),
                         layoutContracts, elementNameReferences, report,
                         includeSuppressed, options: options,
-                        generatedPreviews: generatedPreviews);
+                        generatedPreviews: generatedPreviews, nativeStyleReadable: !rejectedSources.Contains(path));
+                    if (!qualified)
+                        rejectedSources.Add(path);
                 }
                 catch (Exception exception)
                 {
+                    rejectedSources.Add(path);
                     report.Errors.Add($"Failed to audit '{path}': {exception.Message}");
                 }
             }
@@ -214,36 +220,43 @@ namespace VMUnityAutomation.Editor
                 ? VmUiWorkContextAuthoringAudit.Create(options, report) : null;
             VmAutomationUxmlThemeStyleAuditor.AuditProject(targetPaths, report);
             report.FeedbackWork = VmAutomationUssButtonFeedbackAuditor.Create(allUxmlPaths,
-                targetPaths, VmAutomationUssStyleAuditor.FindCommonPanelThemePath(options),
+                targetPaths.Where(path => !rejectedSources.Contains(path)).ToArray(),
+                VmAutomationUssStyleAuditor.FindCommonPanelThemePath(options),
                 issue => report.Record(new VmAutomationUxmlLayoutAuditIssue
                 {
                     AssetPath = issue.AssetPath, Line = issue.Line, Element = issue.Selector,
                     ElementName = issue.Token, Kind = issue.Kind, Severity = issue.Severity,
                     Message = issue.Message, NativeStateScales = issue.NativeStateScales
-                }, false), options.RejectDefaultControlAppearance, workContext);
+                }, false), options.RejectDefaultControlAppearance, workContext, rejectedSources);
             report.ButtonFeedback = report.FeedbackWork.Coverage;
             if (!deferNative) report.FeedbackWork.Drain();
             report.SortIssues();
             return report;
         }
 
-        internal static void AuditText(string assetPath, string text,
+        internal static bool AuditText(string assetPath, string text,
             UxmlLayoutContractIndex layoutContracts,
             UxmlElementNameReferenceIndex elementNameReferences,
             VmAutomationUxmlLayoutAuditReport report, bool includeSuppressed,
             UxmlInlineStyleContractIndex inlineStyleContracts = null,
             VmAutomationUIToolkitAuditOptions options = null,
             IReadOnlyDictionary<string, IReadOnlyList<VmAutomationUxmlGeneratedPreviewAuditor.Target>>
-                generatedPreviews = null)
+                generatedPreviews = null, bool nativeStyleReadable = true)
         {
             var document = XDocument.Parse(text, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo);
-            foreach (var edit in VmUiLegacyGradientSource.Find(assetPath, text, document: document))
+            foreach (var property in new[] { VmUiLegacyGradientSource.LegacyProperty, VmUiLegacyGradientSource.NativeProperty })
+            foreach (var edit in VmUiLegacyGradientSource.Find(assetPath, text, document: document, property: property))
+            {
+                nativeStyleReadable = false;
                 report.Record(new VmAutomationUxmlLayoutAuditIssue
                 {
                     AssetPath = assetPath, Line = edit.Line, Element = edit.Selector, ElementName = "",
-                    Kind = VmUiLegacyGradientSource.FindingKind, Severity = "error", AttributeName = "style",
+                    Kind = VmUiLegacyGradientSource.FindingKindFor(property), Severity = "error", AttributeName = "style",
                     AttributeValue = edit.Value, Message = edit.AuditMessage
                 }, false);
+            }
+            if (!nativeStyleReadable)
+                return false;
             IndexUxmlDocument(document, layoutContracts);
             options = options ?? VmAutomationUIToolkitAuditOptions.FromArguments(
                 new Dictionary<string, object> { { "useProjectSettings", false } });
@@ -299,6 +312,7 @@ namespace VMUnityAutomation.Editor
                 report, includeSuppressed);
             AuditRepeatedInlineLayoutVariants(assetPath, document, layoutContracts, report,
                 includeSuppressed);
+            return true;
         }
 
         private static void AuditRequiredBuilderPreviews(string assetPath,

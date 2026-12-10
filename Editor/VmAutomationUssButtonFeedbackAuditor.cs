@@ -13,14 +13,15 @@ namespace VMUnityAutomation.Editor
         internal static VmUiFeedbackWork Create(IEnumerable<string> uxmlPaths,
             IReadOnlyCollection<string> targetPaths, string themePath,
             Action<VmAutomationUssStyleAuditIssue> record, bool rejectDefaultControlAppearance,
-            VmUiFeedbackWork preflight = null)
+            VmUiFeedbackWork preflight = null, ISet<string> rejectedSources = null)
         {
             var coverage = new VmUiFeedbackCoverage
             {
                 ThemePath = themePath ?? ""
             };
             return new VmUiFeedbackWork(coverage,
-                Steps(uxmlPaths, targetPaths, themePath, record, rejectDefaultControlAppearance, coverage, preflight).GetEnumerator(),
+                Steps(uxmlPaths, targetPaths, themePath, record, rejectDefaultControlAppearance, coverage, preflight,
+                    rejectedSources).GetEnumerator(),
                 message => record(new VmAutomationUssStyleAuditIssue
                 {
                     AssetPath = targetPaths.FirstOrDefault() ?? "", Kind = "button-feedback-incomplete",
@@ -32,7 +33,7 @@ namespace VMUnityAutomation.Editor
         private static IEnumerable<object> Steps(IEnumerable<string> uxmlPaths,
             IReadOnlyCollection<string> targetPaths, string themePath,
             Action<VmAutomationUssStyleAuditIssue> record, bool rejectDefaultControlAppearance,
-            VmUiFeedbackCoverage coverage, VmUiFeedbackWork preflight)
+            VmUiFeedbackCoverage coverage, VmUiFeedbackWork preflight, ISet<string> rejectedSources)
         {
             if (preflight != null)
             {
@@ -48,7 +49,7 @@ namespace VMUnityAutomation.Editor
             }
             if (rejectDefaultControlAppearance)
                 coverage.ControlSkins = new VmUiControlSkinAudit(coverage);
-            var hosts = ResolveHosts(uxmlPaths, targetPaths, themePath);
+            var hosts = ResolveHosts(uxmlPaths, targetPaths, themePath, rejectedSources);
             // Asset dependency discovery is not native control observation. Resume on a fresh
             // observation slice before applying the unchanged per-slice control budget.
             yield return null;
@@ -157,9 +158,15 @@ namespace VMUnityAutomation.Editor
         }
 
         private static FeedbackHost[] ResolveHosts(IEnumerable<string> uxmlPaths,
-            IReadOnlyCollection<string> targets, string themePath)
+            IReadOnlyCollection<string> targets, string themePath, ISet<string> rejectedSources)
         {
             using var measurement = ResolveHostsMarker.Auto();
+            if (targets.Count == 0)
+                return Array.Empty<FeedbackHost>();
+            string[] themeDependencies = string.IsNullOrEmpty(themePath)
+                ? Array.Empty<string>() : AssetDatabase.GetDependencies(themePath, true);
+            if (rejectedSources != null && themeDependencies.Any(rejectedSources.Contains))
+                return Array.Empty<FeedbackHost>();
             string[] paths = uxmlPaths.Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(path => path, StringComparer.Ordinal).ToArray();
             if (paths.Length > VmUiFeedbackCoverage.MaximumHosts)
@@ -176,11 +183,11 @@ namespace VMUnityAutomation.Editor
                     if (dependency != path && dependency.EndsWith(".uxml", StringComparison.OrdinalIgnoreCase))
                         templatePaths.Add(dependency);
             }
-            bool themeChanged = !string.IsNullOrEmpty(themePath) &&
-                AssetDatabase.GetDependencies(themePath, true).Intersect(targets, StringComparer.OrdinalIgnoreCase).Any();
+            bool themeChanged = themeDependencies.Intersect(targets, StringComparer.OrdinalIgnoreCase).Any();
             var uxmlTargets = new HashSet<string>(targets.Where(path =>
                 path.EndsWith(".uxml", StringComparison.OrdinalIgnoreCase)), StringComparer.OrdinalIgnoreCase);
             return paths.Where(path => !templatePaths.Contains(path) &&
+                    (rejectedSources == null || !dependencies[path].Overlaps(rejectedSources)) &&
                     (themeChanged || targets.Contains(path) || dependencies[path].Overlaps(targets)))
                 .Select(path => new FeedbackHost { Path = path,
                     WholeHost = themeChanged || dependencies[path].Overlaps(uxmlTargets) })
@@ -191,10 +198,9 @@ namespace VMUnityAutomation.Editor
         private static HashSet<StyleSheet> LoadTargetSheets(IEnumerable<string> targets)
         {
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string target in targets.Where(path => path.EndsWith(".uss", StringComparison.OrdinalIgnoreCase)))
+            foreach (string target in targets.Where(VmAutomationUIToolkitAuditUtility.IsStyleSheetPath))
                 foreach (string path in AssetDatabase.GetDependencies(target, true))
-                    if (path.EndsWith(".uss", StringComparison.OrdinalIgnoreCase) ||
-                        path.EndsWith(".tss", StringComparison.OrdinalIgnoreCase))
+                    if (VmAutomationUIToolkitAuditUtility.IsStyleSheetPath(path))
                     {
                         paths.Add(path);
                         if (paths.Count > 4096)

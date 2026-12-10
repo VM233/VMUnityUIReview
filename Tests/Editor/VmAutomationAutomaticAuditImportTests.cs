@@ -235,7 +235,7 @@ namespace VMUnityAutomation.Editor.Tests
             Assert.That(File.ReadAllBytes(StylePath).Take(3), Is.EqualTo(new byte[] { 0xef, 0xbb, 0xbf }));
             Assert.That(File.ReadAllText(ThemePath), Is.EqualTo(themeSource.Replace(legacy, native)));
             Assert.That(paths.Select(path => AssetDatabase.AssetPathToGUID(path)), Is.EqualTo(guids));
-            Assert.That(paths.Select(VmUiLegacyGradientMigration.NativeIssue), Is.All.Null);
+            Assert.That(paths.SelectMany(VmUiNativeImportDiagnostics.Read), Is.Empty);
             Assert.That(VmUiLegacyGradientMigration.Run(paths, options, apply: true).LegacyDeclarations, Is.Zero);
 
             var focus = EditorWindow.focusedWindow;
@@ -281,7 +281,7 @@ namespace VMUnityAutomation.Editor.Tests
         [TestCase("gap", "3px invalid")]
         [TestCase("z-index", "invalid")]
         [TestCase("box-shadow", "invalid")]
-        [TestCase("background-image", "linear-gradient(invalid, #000)")]
+        [TestCase("background-image", "linear-gradient(invalid, bogus)")]
         public void NativeImportDiagnosticsRejectInvalidUnity67Styles(string property, string value)
         {
             Configure(false);
@@ -295,7 +295,9 @@ namespace VMUnityAutomation.Editor.Tests
             finally { LogAssert.ignoreFailingMessages = previousLogPolicy; }
             var report = VmAutomationUssStyleAuditor.Audit(new[] { StylePath }, false, 40, AuditOptions());
             Assert.That(report.Passed, Is.False);
-            Assert.That(report.Issues.Any(issue => issue.AssetPath == StylePath && issue.Kind == "native-style-import"),
+            string expectedKind = property == "background-image" ? VmUiLegacyGradientSource.NativeFindingKind :
+                "native-style-import";
+            Assert.That(report.Issues.Any(issue => issue.AssetPath == StylePath && issue.Kind == expectedKind),
                 Is.True);
         }
 
@@ -305,7 +307,8 @@ namespace VMUnityAutomation.Editor.Tests
             Configure(false);
             File.WriteAllText(ThemePath, "@import url(\"unity-theme://default\");\n.example { gap: 6px; }\n");
             File.WriteAllText(LayoutPath, "<ui:UXML xmlns:ui=\"UnityEngine.UIElements\">" +
-                "<ui:VisualElement class=\"example\" tooltip=\"Authored tooltip\"/></ui:UXML>");
+                "<ui:VisualElement class=\"example\" tooltip=\"Authored tooltip\"/>" +
+                "<ui:VisualElement class=\"example\"/></ui:UXML>");
             Import(ThemePath);
             Import(LayoutPath);
             int before = LayoutRunCount();

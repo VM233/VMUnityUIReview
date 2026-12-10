@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.40] - 2026-12-10
+
+- Report Unity's native importer messages and source locations in stylesheet and UXML audit findings.
+- Use Unity's computed style reader to reject malformed gradients and qualify the inputs to native feedback checks.
+- Separate the migration command's registration from its source publication owner.
+
 ## [0.1.39] - 2026-12-10
 
 - Audit Unity import diagnostics and authored TSS alongside USS and UXML.

@@ -126,6 +126,7 @@ namespace VMUnityAutomation.Editor
             report.IndexedStyleSheetCount = allStyleSheetPaths.Count;
 
             var rulesByPath = new Dictionary<string, List<UssRule>>(StringComparer.OrdinalIgnoreCase);
+            var rejectedSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var path in allStyleSheetPaths)
             {
                 try
@@ -133,11 +134,12 @@ namespace VMUnityAutomation.Editor
                     string source = File.ReadAllText(VmAutomationUIToolkitAuditUtility.ToFullPath(path));
                     var rules = ParseStyleSheet(path, source);
                     rulesByPath[path] = rules;
-                    if (targets.Contains(path))
-                        AuditImportedAuthoring(path, source, rules, report);
+                    if (targets.Contains(path) && !AuditImportedAuthoring(path, source, rules, report))
+                        rejectedSources.Add(path);
                 }
                 catch (Exception exception)
                 {
+                    rejectedSources.Add(path);
                     report.Errors.Add($"Failed to read '{path}': {exception.Message}");
                 }
             }
@@ -151,6 +153,8 @@ namespace VMUnityAutomation.Editor
             var allRules = rulesByPath.Values.SelectMany(rules => rules).ToArray();
             foreach (var path in targetPaths)
             {
+                if (rejectedSources.Contains(path))
+                    continue;
                 if (rulesByPath.TryGetValue(path, out var rules) == false)
                 {
                     if (File.Exists(VmAutomationUIToolkitAuditUtility.ToFullPath(path)) == false)
@@ -182,37 +186,46 @@ namespace VMUnityAutomation.Editor
                     cascadeIndex, report, includeSuppressed);
             }
 
-            AuditProgrammaticDisplayClasses(targetPaths.SelectMany(path =>
+            string[] qualifiedPaths = targetPaths.Where(path => !rejectedSources.Contains(path)).ToArray();
+            AuditProgrammaticDisplayClasses(qualifiedPaths.SelectMany(path =>
                 rulesByPath.TryGetValue(path, out var rules)
                     ? (IEnumerable<UssRule>)rules : Array.Empty<UssRule>()),
                 allRules, usageIndex, report);
             report.FeedbackWork = VmAutomationUssButtonFeedbackAuditor.Create(
-                usageIndex.Documents.Select(document => document.AssetPath), targetPaths,
-                commonThemePath, issue => report.Record(issue, false), options.RejectDefaultControlAppearance);
+                usageIndex.Documents.Select(document => document.AssetPath), qualifiedPaths,
+                commonThemePath, issue => report.Record(issue, false), options.RejectDefaultControlAppearance,
+                rejectedSources: rejectedSources);
             report.ButtonFeedback = report.FeedbackWork.Coverage;
             if (!deferNative) report.FeedbackWork.Drain();
             report.SortIssues();
             return report;
         }
 
-        private static void AuditImportedAuthoring(string path, string source,
+        private static bool AuditImportedAuthoring(string path, string source,
             IReadOnlyList<UssRule> rules, VmAutomationUssStyleAuditReport report)
         {
-            foreach (var edit in VmUiLegacyGradientSource.Find(path, source, rules))
+            bool qualified = true;
+            foreach (var issue in VmUiNativeImportDiagnostics.Read(path))
+            {
+                qualified = false;
+                report.Record(new VmAutomationUssStyleAuditIssue
+                {
+                    AssetPath = path, Line = issue.Line, Selector = "", Token = "", Kind = "native-style-import",
+                    Severity = issue.Severity, Message = issue.Message
+                }, false);
+            }
+            foreach (var property in new[] { VmUiLegacyGradientSource.LegacyProperty, VmUiLegacyGradientSource.NativeProperty })
+            foreach (var edit in VmUiLegacyGradientSource.Find(path, source, rules, property: property))
+            {
+                qualified = false;
                 report.Record(new VmAutomationUssStyleAuditIssue
                 {
                     AssetPath = path, Line = edit.Line, Selector = edit.Selector, Token = "",
-                    Kind = VmUiLegacyGradientSource.FindingKind, Severity = "error",
-                    Property = VmUiLegacyGradientSource.LegacyProperty, Value = edit.Value,
-                    Message = edit.AuditMessage
+                    Kind = VmUiLegacyGradientSource.FindingKindFor(property), Severity = "error",
+                    Property = property, Value = edit.Value, Message = edit.AuditMessage
                 }, false);
-            string severity = VmUiLegacyGradientMigration.NativeIssue(path);
-            if (severity != null)
-                report.Record(new VmAutomationUssStyleAuditIssue
-                {
-                    AssetPath = path, Line = 1, Selector = "", Token = "", Kind = "native-style-import",
-                    Severity = severity, Message = VmUiLegacyGradientMigration.NativeIssueMessage(severity)
-                }, false);
+            }
+            return qualified;
         }
 
         private static UssUsageIndex BuildUsageIndex(IEnumerable<UssRule> allRules,

@@ -15,6 +15,9 @@ namespace VMUnityAutomation.Editor
         internal const string LegacyProperty = "-unity-background-image-gradient";
         internal const string NativeProperty = "background-image";
         internal const string FindingKind = "legacy-background-gradient";
+        internal const string NativeFindingKind = "invalid-background-gradient";
+        internal static string FindingKindFor(string property) =>
+            property == LegacyProperty ? FindingKind : NativeFindingKind;
 #if UNITY_6000_7_OR_NEWER
         internal static bool Supported => true;
 #else
@@ -22,10 +25,12 @@ namespace VMUnityAutomation.Editor
 #endif
 
         internal static IEnumerable<Edit> Find(string path, string source,
-            IReadOnlyList<UssRule> rules = null, XDocument document = null)
+            IReadOnlyList<UssRule> rules = null, XDocument document = null, string property = LegacyProperty)
         {
-            if (!Supported || source.IndexOf(LegacyProperty, StringComparison.OrdinalIgnoreCase) < 0 &&
+            if (!Supported || source.IndexOf(property, StringComparison.OrdinalIgnoreCase) < 0 &&
                 !path.EndsWith(".uxml", StringComparison.OrdinalIgnoreCase))
+                yield break;
+            if (property == NativeProperty && !ContainsGradientFunction(source) && document == null)
                 yield break;
 
             if (path.EndsWith(".uxml", StringComparison.OrdinalIgnoreCase))
@@ -36,22 +41,22 @@ namespace VMUnityAutomation.Editor
                 {
                     var attribute = element.Attribute("style");
                     if (attribute == null ||
-                        attribute.Value.IndexOf(LegacyProperty, StringComparison.OrdinalIgnoreCase) < 0)
+                        attribute.Value.IndexOf(property, StringComparison.OrdinalIgnoreCase) < 0)
                         continue;
                     var lineInfo = (IXmlLineInfo)attribute;
                     lineStarts ??= GetLineStarts(source);
                     int offset = lineStarts[lineInfo.LineNumber - 1] + lineInfo.LinePosition - 1;
                     int[] map = MapAttribute(source, offset, attribute.Value);
                     foreach (var edit in FindInBlock(attribute.Value, 0,
-                                 element.Name.LocalName, lineInfo.LineNumber))
+                                 element.Name.LocalName, lineInfo.LineNumber, property))
                     {
                         int index = map?[edit.Offset] ?? -1;
-                        int end = map?[edit.Offset + LegacyProperty.Length] ?? -1;
-                        bool ownsToken = index >= 0 && end - index == LegacyProperty.Length &&
-                                         string.Compare(source, index, LegacyProperty, 0,
-                                             LegacyProperty.Length, StringComparison.OrdinalIgnoreCase) == 0;
+                        int end = map?[edit.Offset + property.Length] ?? -1;
+                        bool ownsToken = index >= 0 && end - index == property.Length &&
+                                         string.Compare(source, index, property, 0,
+                                             property.Length, StringComparison.OrdinalIgnoreCase) == 0;
                         int line = ownsToken ? GetSourceLine(lineStarts, index) : edit.Line;
-                        yield return new Edit(index, line, edit.Selector, edit.Value, ownsToken
+                        yield return new Edit(index, line, edit.Selector, edit.Value, ownsToken || property == NativeProperty
                             ? edit.Blocker : "The property token is XML-escaped or has no exact authored source span.");
                     }
                 }
@@ -62,10 +67,10 @@ namespace VMUnityAutomation.Editor
             foreach (var rule in rules ?? ParseStyleSheet(path, source))
             {
                 string body = source.Substring(rule.BodyStart, rule.BodyLength);
-                if (body.IndexOf(LegacyProperty, StringComparison.OrdinalIgnoreCase) < 0)
+                if (body.IndexOf(property, StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
                 stylesheetLineStarts ??= GetLineStarts(source);
-                foreach (var edit in FindInBlock(body, rule.BodyStart, rule.SelectorGroup, rule.Line))
+                foreach (var edit in FindInBlock(body, rule.BodyStart, rule.SelectorGroup, rule.Line, property))
                     yield return new Edit(edit.Offset, GetSourceLine(stylesheetLineStarts, edit.Offset),
                         edit.Selector, edit.Value, edit.Blocker);
             }
@@ -84,24 +89,44 @@ namespace VMUnityAutomation.Editor
             return updated.ToString();
         }
 
-        private static IEnumerable<Edit> FindInBlock(string body, int offset, string selector, int line)
+        private static IEnumerable<Edit> FindInBlock(string body, int offset, string selector, int line,
+            string property)
         {
             var declarations = ParseDeclarationRanges(body, includeEmptyValues: true);
-            bool hasNative = declarations.Any(declaration =>
+            bool hasNative = property == LegacyProperty && declarations.Any(declaration =>
                 declaration.Property.Equals(NativeProperty, StringComparison.OrdinalIgnoreCase));
             foreach (var declaration in declarations)
             {
-                if (!declaration.Property.Equals(LegacyProperty, StringComparison.OrdinalIgnoreCase))
+                if (!declaration.Property.Equals(property, StringComparison.OrdinalIgnoreCase))
                     continue;
-                bool supportedValue = declaration.Value.EndsWith(")", StringComparison.Ordinal) &&
-                    (declaration.Value.StartsWith("linear-gradient(", StringComparison.OrdinalIgnoreCase) ||
-                     declaration.Value.StartsWith("radial-gradient(", StringComparison.OrdinalIgnoreCase));
-                string blocker = hasNative ? "This declaration block also sets background-image." : null;
-                if (!supportedValue && blocker == null)
-                    blocker = "Only an authored linear-gradient() or radial-gradient() can be migrated automatically.";
+                string blocker = GetGradientBlocker(declaration.Value, property == LegacyProperty, hasNative);
+                if (property == NativeProperty && blocker == null)
+                    continue;
                 yield return new Edit(offset + declaration.Start, line, selector, declaration.Value, blocker);
             }
         }
+
+        private static string GetGradientBlocker(string value, bool legacy, bool hasOtherBackground)
+        {
+            if (hasOtherBackground)
+                return "This declaration block also sets background-image.";
+            bool gradient = value.StartsWith("linear-gradient(", StringComparison.OrdinalIgnoreCase) ||
+                            value.StartsWith("radial-gradient(", StringComparison.OrdinalIgnoreCase);
+            if (!gradient)
+                return legacy ? "Only an authored linear-gradient() or radial-gradient() can be migrated automatically." : null;
+#if UNITY_6000_7_OR_NEWER
+            bool? readable = VmAutomationUIToolkitInitialStyleComparer.CanReadGradient(value);
+            if (readable == false)
+                return "Unity's computed style parser could not decode this background gradient.";
+            if (legacy && !readable.HasValue)
+                return "This gradient requires panel variables to resolve before it can be verified.";
+#endif
+            return null;
+        }
+
+        private static bool ContainsGradientFunction(string text) =>
+            text.IndexOf("linear-gradient(", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            text.IndexOf("radial-gradient(", StringComparison.OrdinalIgnoreCase) >= 0;
 
         private static List<int> GetLineStarts(string source)
         {
