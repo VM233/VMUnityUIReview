@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.36] - 2026-12-10
+
+- Use Automation's active Unity assembly discovery and source paths for UI Toolkit and transition reviews.
+
 ## [0.1.35] - 2026-11-28
 
 - Report visible native empty-list placeholders in the standard player UI

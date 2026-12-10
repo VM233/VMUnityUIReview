@@ -27,9 +27,13 @@ namespace VMUnityAutomation.Editor
             if (request.SemanticMode == VmUiTransitionSemanticMode.NativeAssemblies) snapshot = VmUiNativeCompilationSnapshot.Capture(project, request);
             else
             {
-                var assemblies = AppDomain.CurrentDomain.GetAssemblies().Where(item => !item.IsDynamic && !string.IsNullOrEmpty(item.Location)).ToArray();
-                if (assemblies.Length > 512) throw new VmProjectToolException("ui_transition_source_limit", "The fixture context exceeds 512 loaded assemblies.");
-                references = assemblies.Select(item => item.Location).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                var assemblyPaths = VmEditorAssemblyContext.GetLoadedAssemblies()
+                    .Where(item => !item.IsDynamic)
+                    .Select(VmEditorAssemblyContext.GetLoadedPath)
+                    .Where(path => !string.IsNullOrEmpty(path))
+                    .ToArray();
+                if (assemblyPaths.Length > 512) throw new VmProjectToolException("ui_transition_source_limit", "The fixture context exceeds 512 loaded assemblies.");
+                references = assemblyPaths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 if (references.Sum(path => new FileInfo(path).Length) > 512L * 1024 * 1024)
                     throw new VmProjectToolException("ui_transition_source_limit", "The fixture references exceed 512MiB.");
             }

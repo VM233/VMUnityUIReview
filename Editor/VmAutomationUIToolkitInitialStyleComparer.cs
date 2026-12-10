@@ -37,7 +37,7 @@ namespace VMUnityAutomation.Editor
 
         internal static Type RequireUniqueLoadedType(string fullName)
         {
-            var matches = AppDomain.CurrentDomain.GetAssemblies()
+            var matches = VmEditorAssemblyContext.GetLoadedAssemblies()
                 .Select(assembly => assembly.GetType(fullName, false))
                 .Where(type => type != null).Distinct().ToList();
             if (matches.Count != 1)

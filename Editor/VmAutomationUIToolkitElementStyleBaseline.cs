@@ -98,7 +98,7 @@ namespace VMUnityAutomation.Editor
                 return null;
             }
 
-            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            foreach (var assembly in VmEditorAssemblyContext.GetLoadedAssemblies())
             {
                 try
                 {

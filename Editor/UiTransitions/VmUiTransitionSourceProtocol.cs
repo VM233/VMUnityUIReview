@@ -20,8 +20,8 @@ namespace VMUnityAutomation.Editor
 
         internal static VmUiTransitionSourceProtocol Capture()
         {
-            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-            if (assemblies.Length > 512) throw new InvalidOperationException("UI protocol discovery exceeds512 loaded assemblies.");
+            var assemblies = VmEditorAssemblyContext.GetLoadedAssemblies();
+            if (assemblies.Count > 512) throw new InvalidOperationException("UI protocol discovery exceeds 512 loaded assemblies.");
             var owners = assemblies.Select(assembly => assembly.GetType("VM233.UIElements.UiTransitionProtocol", false))
                 .Where(type => type != null).ToArray();
             if (owners.Length > 1) throw new InvalidOperationException("The UI phase protocol has multiple loaded authorities.");
