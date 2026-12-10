@@ -124,6 +124,28 @@ namespace VMUnityAutomation.Editor
                 fittingRowReport.Issues.Single(issue => issue.Kind == KIND).Axis ==
                 "horizontal");
 
+#if UNITY_6000_7_OR_NEWER
+            const string gapChildren =
+                "<ui:Button name=\"Action\" style=\"width: 60px; flex-shrink: 0;\"/>" +
+                "<ui:VisualElement style=\"width: 90px;\"/></ui:VisualElement>";
+            var fittingGap = AuditFixture(
+                "<ui:VisualElement style=\"width: 180px; flex-direction: row; gap: 8px 20px;\">" +
+                gapChildren, false);
+            var pressuredGap = AuditFixture(
+                "<ui:VisualElement style=\"width: 180px; flex-direction: row; column-gap: 0; gap: 8px 40px;\">" +
+                gapChildren, false);
+            var narrowedGap = AuditFixture(
+                "<ui:VisualElement style=\"width: 180px; flex-direction: row; gap: 8px 40px; column-gap: 20px;\">" +
+                gapChildren, false);
+            var unresolvedGap = AuditFixture(
+                "<ui:VisualElement style=\"width: 180px; flex-direction: row; gap: var(--row) var(--column);\">" +
+                gapChildren, false);
+            AddCase(cases, "fitting two-axis gap keeps the shrink proof", HasActiveFinding(fittingGap, "Action"));
+            AddCase(cases, "winning shorthand can create shrink pressure", !HasAnyFinding(pressuredGap));
+            AddCase(cases, "later axis declaration overrides the shorthand in the proof", HasActiveFinding(narrowedGap, "Action"));
+            AddCase(cases, "unresolved gap cannot prove shrink is unnecessary", !HasAnyFinding(unresolvedGap));
+#endif
+
             var pressuredReport = AuditFixture(
                 "<ui:VisualElement style=\"height: 60px;\">" +
                 "<ui:Button style=\"height: 45px; flex-shrink: 0;\"/>" +
@@ -394,10 +416,8 @@ namespace VMUnityAutomation.Editor
                 return true;
             }
 
-            var shorthandGap = StyleValue(style, "gap");
-            return string.IsNullOrWhiteSpace(shorthandGap) == false &&
-                   style.ContainsKey(axis == "horizontal" ? "column-gap" : "row-gap") ==
-                   false;
+            // Older Unity retains the conservative authoring behavior for an unsupported shorthand.
+            return style.ContainsKey("gap") && !style.ContainsKey(axis == "horizontal" ? "column-gap" : "row-gap");
         }
 
         private static bool TryGetAxisSpacing(
@@ -622,14 +642,8 @@ namespace VMUnityAutomation.Editor
         private static IReadOnlyDictionary<string, string> ResolveInlineStyle(
             XElement element, string syntheticFlexShrink = null)
         {
-            var style = new Dictionary<string, string>(
-                StringComparer.OrdinalIgnoreCase);
-            foreach (Match declaration in StyleDeclarationRegex.Matches(
-                         AttributeValue(element, "style")))
-            {
-                style[declaration.Groups["name"].Value.Trim()] =
-                    declaration.Groups["value"].Value.Trim();
-            }
+            var style = VmAutomationUxmlLayoutAuditor.ParseStyle(
+                AttributeValue(element, "style"), expandGap: true);
 
             if (syntheticFlexShrink != null && style.ContainsKey("flex-shrink") == false)
             {

@@ -50,6 +50,9 @@ namespace VMUnityAutomation.Editor
 #if UNITY_2022_2_OR_NEWER
             paint.Add(image ? style.backgroundSize : default(BackgroundSize));
 #endif
+#if UNITY_6000_7_OR_NEWER
+            paint.Add(style.boxShadow.color.a > 0 ? style.boxShadow : default(BoxShadow));
+#endif
             values = paint.ToArray();
         }
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.37] - 2026-12-10
+
+- Restore USS and UXML checks on Unity 6.7 using the current computed-style lifecycle and theme cascade priorities.
+- Resolve gap shorthand in flex-layout and authoring checks.
+- Inspect native flex spacing, stacking contexts, box shadows and gradients in player UI reviews. Check declared overlap targets with native pointer picking.
+- Include native box shadows in button feedback and control skin reviews.
+
 ## [0.1.36] - 2026-12-10
 
 - Use Automation's active Unity assembly discovery and source paths for UI Toolkit and transition reviews.

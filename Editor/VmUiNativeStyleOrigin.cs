@@ -9,6 +9,9 @@ using UnityEngine.UIElements;
 namespace VMUnityAutomation.Editor
 {
     /// <summary>Current-state attribution using the same ordered records as Unity's Styles debugger.</summary>
+#if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     internal sealed class VmUiNativeStyleOrigin
     {
         private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -30,7 +33,12 @@ namespace VMUnityAutomation.Editor
         private static readonly PropertyInfo Rule = Property(Selector.FieldType, "rule");
         private static readonly PropertyInfo Properties = Property(Rule.PropertyType, "properties");
         private static readonly PropertyInfo Name = Property(Properties.PropertyType.GetElementType(), "name");
+#if UNITY_6000_7_OR_NEWER
+        private static readonly PropertyInfo SheetPriority = Property(typeof(StyleSheet), "priority");
+        private static readonly object BuiltinPriority = Enum.Parse(SheetPriority.PropertyType, "Builtin");
+#else
         private static readonly PropertyInfo DefaultSheet = Property(typeof(StyleSheet), "isDefaultStyleSheet");
+#endif
         private static readonly Type InlineType = typeof(VisualElement).Assembly.GetType("UnityEngine.UIElements.InlineStyleAccess", true);
         private static readonly PropertyInfo InlineRule = Property(InlineType, "inlineRule");
         private static readonly PropertyInfo InlineProperties = Property(InlineRule.PropertyType, "properties");
@@ -128,10 +136,19 @@ namespace VMUnityAutomation.Editor
             if (sheets.TryGetValue(sheet, out string source)) return source;
             string path = AssetDatabase.GetAssetPath(sheet);
             source = IsEngineThemeClone(sheet, path) ? "Unity imported theme (" + path + ")" : IsProjectAsset(path) ? path :
-                (bool)DefaultSheet.GetValue(sheet) || !string.IsNullOrEmpty(path)
+                IsBuiltinSheet(sheet) || !string.IsNullOrEmpty(path)
                     ? "Unity default theme (" + path + ")" : "runtime stylesheet";
             sheets.Add(sheet, source);
             return source;
+        }
+
+        private static bool IsBuiltinSheet(StyleSheet sheet)
+        {
+#if UNITY_6000_7_OR_NEWER
+            return Equals(SheetPriority.GetValue(sheet), BuiltinPriority);
+#else
+            return (bool)DefaultSheet.GetValue(sheet);
+#endif
         }
 
         internal static bool IsUnity(string source) => source.StartsWith("Unity ", StringComparison.Ordinal) ||

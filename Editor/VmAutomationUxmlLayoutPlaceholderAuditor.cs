@@ -50,6 +50,7 @@ namespace VMUnityAutomation.Editor
                 "padding-right",
                 "padding-top",
                 "padding-bottom",
+                "gap",
                 "row-gap",
                 "column-gap",
                 "display"

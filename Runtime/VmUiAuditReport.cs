@@ -30,6 +30,13 @@ namespace VMUnityAutomation.Runtime
         public int LayoutChildren { get; set; }
         public int LayoutPeerComparisons { get; set; }
         public int GeometryChecks { get; set; }
+        public int HitOrderChecks { get; set; }
+        public int NativeGapContainers { get; set; }
+        public int NativeGapComparisons { get; set; }
+        public int NativeUnsupportedGapContainers { get; set; }
+        public int NativeStackingContexts { get; set; }
+        public int NativeBoxShadows { get; set; }
+        public int NativeBackgroundGradients { get; set; }
         public string MeasurementScope { get; set; }
         public int SemanticExpectations { get; set; }
         public double ElapsedMilliseconds { get; set; }

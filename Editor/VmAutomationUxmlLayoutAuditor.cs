@@ -161,6 +161,7 @@ namespace VMUnityAutomation.Editor
                 "padding-right",
                 "padding-top",
                 "padding-bottom",
+                "gap",
                 "row-gap",
                 "column-gap"
             };
@@ -896,7 +897,7 @@ namespace VMUnityAutomation.Editor
                 .ToDictionary(declaration => declaration.Key,
                     declaration => declaration.Value.Value,
                     StringComparer.OrdinalIgnoreCase);
-            foreach (var declaration in ParseStyle(AttributeValue(element, "style")))
+            foreach (var declaration in ParseStyle(AttributeValue(element, "style"), expandGap: true))
             {
                 result[declaration.Key] = declaration.Value;
             }
@@ -1304,14 +1305,14 @@ namespace VMUnityAutomation.Editor
                 property.Contains("width") ||
                 property.EndsWith("-left", StringComparison.Ordinal) ||
                 property.EndsWith("-right", StringComparison.Ordinal) ||
-                property == "column-gap");
+                property == "column-gap" || property == "gap");
             var vertical = propertyList.Any(property =>
                 property == "top" ||
                 property == "bottom" ||
                 property.Contains("height") ||
                 property.EndsWith("-top", StringComparison.Ordinal) ||
                 property.EndsWith("-bottom", StringComparison.Ordinal) ||
-                property == "row-gap");
+                property == "row-gap" || property == "gap");
             if (horizontal && vertical)
             {
                 return "mixed";
@@ -1339,6 +1340,7 @@ namespace VMUnityAutomation.Editor
                 property.StartsWith("-unity-background", StringComparison.Ordinal) ||
                 property.StartsWith("padding-", StringComparison.Ordinal) ||
                 property == "padding" ||
+                property == "box-shadow" ||
                 property == "opacity" ||
                 property == "visibility" ||
                 property == "scale" ||
@@ -1357,13 +1359,24 @@ namespace VMUnityAutomation.Editor
                    string.Equals(value, "visible", StringComparison.OrdinalIgnoreCase) == false;
         }
 
-        internal static Dictionary<string, string> ParseStyle(string style)
+        internal static Dictionary<string, string> ParseStyle(string style, bool expandGap = false)
         {
             var properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (Match declaration in styleDeclarationRegex.Matches(style ?? ""))
             {
-                properties[declaration.Groups["name"].Value.Trim()] =
-                    declaration.Groups["value"].Value.Trim();
+                string name = declaration.Groups["name"].Value.Trim();
+                string value = declaration.Groups["value"].Value.Trim();
+#if UNITY_6000_7_OR_NEWER
+                if (expandGap && string.Equals(name, "gap", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Keep variable expressions intact. The pixel analyzer cannot prove their resolved value.
+                    var values = Regex.Matches(value, @"(?:[^\s(]+\([^)]*\)|\S+)");
+                    properties["row-gap"] = values.Count is 1 or 2 ? values[0].Value : value;
+                    properties["column-gap"] = values.Count is 1 or 2 ? values[values.Count - 1].Value : value;
+                    continue;
+                }
+#endif
+                properties[name] = value;
             }
 
             return properties;

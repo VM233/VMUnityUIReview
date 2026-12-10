@@ -44,6 +44,9 @@ namespace VMUnityAutomation.Editor
                 IResolvedStyle style = node.resolvedStyle;
                 if (style.display == DisplayStyle.None || style.visibility == Visibility.Hidden || style.opacity <= 0) continue;
                 if (style.backgroundColor.a > 0) Check("background-color", false);
+#if UNITY_6000_7_OR_NEWER
+                if (style.boxShadow.color.a > 0) Check("box-shadow", false);
+#endif
                 bool image = !style.backgroundImage.Equals(default(Background));
                 if (image)
                 {

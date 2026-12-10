@@ -66,6 +66,9 @@ namespace VMUnityAutomation.Runtime
                     Add(report, element, entry.Value, "nonfinite-layout", "Native visible layout contains a non-finite coordinate.");
                     continue;
                 }
+#if UNITY_6000_7_OR_NEWER
+                ObserveNativeStyle(element, entry.Value, report, options, watch);
+#endif
                 bool control = IsControl(element);
                 bool text = element is TextElement label && !string.IsNullOrEmpty(label.text);
                 if (!control && !text) continue;
@@ -161,13 +164,19 @@ namespace VMUnityAutomation.Runtime
                 !Finite(rule.TolerancePixels) || rule.TolerancePixels < 0)
                 throw new ArgumentException("Geometry contracts require a declared kind and at least one checked axis.");
             bool relative = rule.Kind == VmUiAuditExpectation.GeometryKind.Anchors ||
-                            rule.Kind == VmUiAuditExpectation.GeometryKind.Insets;
+                            rule.Kind == VmUiAuditExpectation.GeometryKind.Insets ||
+                            rule.Kind == VmUiAuditExpectation.GeometryKind.HitOrder;
             if (relative && (rule.Reference == null || !selected.ContainsKey(rule.Reference) ||
                 !Displayed(rule.Reference) || rule.Reference.resolvedStyle.visibility != Visibility.Visible ||
                 rule.Reference.layout.width <= 0 || rule.Reference.layout.height <= 0))
                 throw new ArgumentException("Relative geometry requires its measurable reference in the same selected tree.");
             report.GeometryChecks++;
             string path = selected[element];
+            if (rule.Kind == VmUiAuditExpectation.GeometryKind.HitOrder)
+            {
+                CheckHitOrder(element, rule.Reference, path, expected.Owner, report);
+                return;
+            }
             float tolerance = rule.TolerancePixels / options.PixelsPerPanelUnit;
             if (rule.Kind == VmUiAuditExpectation.GeometryKind.Anchors)
             {
@@ -437,7 +446,8 @@ namespace VMUnityAutomation.Runtime
             float pixels = Mathf.Min(bounds.width, bounds.height) * options.PixelsPerPanelUnit;
             if (pixels < options.MinimumHitPixels)
                 Add(report, element, path, "hit-target-small", "Enabled control is below the configured physical hit size.", pixels, options.MinimumHitPixels);
-            if (report.HitTests >= MaximumHitTests) throw new VmUiAuditLimitException("UI center hit-test count exceeds128.");
+            if (report.HitTests + report.HitOrderChecks >= MaximumHitTests)
+                throw new VmUiAuditLimitException("UI hit-test count exceeds128.");
             report.HitTests++;
             var picked = element.panel.Pick(bounds.center);
             var owner = picked;
@@ -446,6 +456,111 @@ namespace VMUnityAutomation.Runtime
                 Add(report, element, path, "hit-target-obstructed", "Native center hit testing belongs to another control or overlay.",
                     observed: picked == null ? "No native hit" : picked.name + " (" + picked.GetType().Name + ")");
         }
+
+        private static void CheckHitOrder(VisualElement front, VisualElement behind, string path, string owner,
+            VmUiAuditReport report)
+        {
+            if (front == behind || front.Contains(behind) || behind.Contains(front))
+                throw new ArgumentException("Hit order requires two distinct visual branches.");
+            Rect viewport = front.panel.visualTree.worldBound;
+            Rect overlap = Intersection(VisibleBounds(front, viewport), VisibleBounds(behind, viewport));
+            if (overlap.width <= 0 || overlap.height <= 0)
+            {
+                Add(report, front, path, "hit-order-no-overlap", "The two declared branches have no visible overlap.", owner: owner);
+                return;
+            }
+            if (report.HitTests + report.HitOrderChecks >= MaximumHitTests)
+                throw new VmUiAuditLimitException("UI hit-test count exceeds128.");
+            report.HitOrderChecks++;
+            var picked = front.panel.Pick(overlap.center);
+            if (picked != front && (picked == null || !front.Contains(picked)))
+                Add(report, front, path, "hit-order", "The declared foreground branch did not receive the native overlap hit.",
+                    owner: owner, observed: picked?.name ?? "", expected: front.name);
+        }
+
+#if UNITY_6000_7_OR_NEWER
+        private static void ObserveNativeStyle(VisualElement element, string path, VmUiAuditReport report,
+            VmUiAuditOptions options, Stopwatch watch)
+        {
+            var style = element.resolvedStyle;
+            if (style.zIndex.keyword == StyleKeyword.Undefined) report.NativeStackingContexts++;
+            if (style.boxShadow.color.a > 0) report.NativeBoxShadows++;
+            if (!style.backgroundImage.gradient.IsEmpty()) report.NativeBackgroundGradients++;
+            if (style.rowGap <= 0 && style.columnGap <= 0) return;
+            report.NativeGapContainers++;
+
+            bool horizontal = style.flexDirection is FlexDirection.Row or FlexDirection.RowReverse;
+            bool reverse = style.flexDirection is FlexDirection.RowReverse or FlexDirection.ColumnReverse;
+            bool wraps = style.flexWrap != Wrap.NoWrap;
+            if (style.display != DisplayStyle.Flex ||
+                wraps && style.alignItems is not (Align.FlexStart or Align.Stretch))
+            {
+                report.NativeUnsupportedGapContainers++;
+                return;
+            }
+
+            float mainGap = horizontal ? style.columnGap : style.rowGap;
+            float crossGap = horizontal ? style.rowGap : style.columnGap;
+            float tolerance = Mathf.Max(options.GeometryTolerance, 1 / options.PixelsPerPanelUnit);
+            Rect? previous = null;
+            float lineStart = 0;
+            float lineEnd = 0;
+            for (int index = 0; index < element.hierarchy.childCount; index++)
+            {
+                CheckBudget(watch);
+                var child = element.hierarchy[index];
+                var childStyle = child.resolvedStyle;
+                if (childStyle.display == DisplayStyle.None || childStyle.position == Position.Absolute) continue;
+                if (wraps && childStyle.alignSelf is not (Align.Auto or Align.FlexStart or Align.Stretch))
+                {
+                    report.NativeUnsupportedGapContainers++;
+                    return;
+                }
+
+                Rect area = GapFootprint(child.layout, childStyle, horizontal, reverse, style.flexWrap == Wrap.WrapReverse);
+                if (previous.HasValue)
+                {
+                    if (wraps && area.yMin > lineStart + tolerance)
+                    {
+                        CheckGap(element, path, report, area.yMin - lineEnd, crossGap, tolerance);
+                        lineStart = area.yMin;
+                        lineEnd = area.yMax;
+                    }
+                    else
+                    {
+                        CheckGap(element, path, report, area.xMin - previous.Value.xMax, mainGap, tolerance);
+                        lineEnd = Mathf.Max(lineEnd, area.yMax);
+                    }
+                }
+                else
+                {
+                    lineStart = area.yMin;
+                    lineEnd = area.yMax;
+                }
+                previous = area;
+            }
+        }
+
+        private static Rect GapFootprint(Rect box, IResolvedStyle style, bool horizontal, bool reverse, bool reverseWrap)
+        {
+            float left = box.xMin - style.marginLeft, right = box.xMax + style.marginRight;
+            float top = box.yMin - style.marginTop, bottom = box.yMax + style.marginBottom;
+            float start = horizontal ? left : top, end = horizontal ? right : bottom;
+            float lineStart = horizontal ? top : left, lineEnd = horizontal ? bottom : right;
+            return Rect.MinMaxRect(reverse ? -end : start, reverseWrap ? -lineEnd : lineStart,
+                reverse ? -start : end, reverseWrap ? -lineStart : lineEnd);
+        }
+
+        private static void CheckGap(VisualElement element, string path, VmUiAuditReport report,
+            float actual, float minimum, float tolerance)
+        {
+            if (minimum <= 0) return;
+            report.NativeGapComparisons++;
+            if (!Finite(actual) || actual + tolerance < minimum)
+                Add(report, element, path, "native-flex-gap", "Native flex children use less than their resolved gap.",
+                    actual, minimum);
+        }
+#endif
 
         private static bool IsControl(VisualElement element) => element is Button || element is BaseField<string> ||
             element is BaseField<float> || element is BaseField<int> || element is BaseField<bool> || element is BaseField<Enum>;

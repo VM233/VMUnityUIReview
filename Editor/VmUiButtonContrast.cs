@@ -30,6 +30,10 @@ namespace VMUnityAutomation.Editor
             if (!Backdrop(element.hierarchy.parent, out Color outside) ||
                 !element.resolvedStyle.backgroundImage.Equals(default(Background))) return sample;
             IResolvedStyle own = element.resolvedStyle;
+#if UNITY_6000_7_OR_NEWER
+            // Shadow paint can alter a control's interior or its contrast against the surrounding pixels.
+            if (own.boxShadow.color.a > 0) return sample;
+#endif
             Color fill = Over(own.backgroundColor, outside);
             sample.Measured = true;
             sample.BoundaryRatio = Ratio(fill, outside);

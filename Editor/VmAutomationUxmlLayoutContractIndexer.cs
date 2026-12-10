@@ -461,7 +461,7 @@ namespace VMUnityAutomation.Editor
         var sanitized = ussCommentRegex.Replace(text ?? "", "");
         foreach (Match rule in ussRuleRegex.Matches(sanitized))
         {
-            var declarations = ParseStyle(rule.Groups["body"].Value);
+            var declarations = ParseStyle(rule.Groups["body"].Value, expandGap: true);
             if (declarations.Count == 0)
             {
                 continue;

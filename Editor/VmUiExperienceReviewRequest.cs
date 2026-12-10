@@ -30,10 +30,10 @@ namespace VMUnityAutomation.Editor
         public float MinimumTextOpacity { get; set; } = .25f;
         [Description("Require at least one current game-owned semantic expectation. Geometry alone cannot qualify eligibility/state.")]
         public bool RequireSemanticContracts { get; set; }
-        [Description("Measure only the nonempty supplied geometry contracts. Reports MeasurementScope=DeclaredGeometry; no text, hit-test or semantic acceptance. Default false reviews the presentation as well.")]
+        [Description("Measure only the nonempty supplied geometry contracts. Reports MeasurementScope=DeclaredGeometry; no text or semantic acceptance and no implicit hit tests. Default false reviews the presentation as well.")]
         public bool GeometryOnly { get; set; }
 
-        [Description("Explicit visual geometry contracts, at most1024. Native paths, local UI-unit offsets/insets and source-pixel canvas scale; these do not assert game eligibility or infer opaque silhouettes.")]
+        [Description("Explicit visual geometry contracts, at most1024. HitOrder checks that ElementPath wins a native pick at its visible overlap with ReferencePath. Other kinds check anchors, insets, Sprite pixel scale or local transforms.")]
         public GeometryContract[] GeometryContracts { get; set; } = Array.Empty<GeometryContract>();
 
         public sealed class GeometryContract

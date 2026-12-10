@@ -20,7 +20,7 @@ there is no pairwise comparison, additional collection or retained state.
 
 ## Explicit visual geometry
 
-Set `GeometryOnly=true` for a dedicated declared-geometry audit of a component in a layered screen. It requires nonempty geometry contracts only and publishes `MeasurementScope=DeclaredGeometry`, zero hit/text measurements and no semantic coverage. Its Passed result qualifies those relations only. The default `Presentation` scope retains the full native experience audit, including genuinely or intentionally covered controls; do not present a narrow geometry report as full-screen acceptance.
+Set `GeometryOnly=true` for a dedicated declared-geometry audit of a component in a layered screen. It requires nonempty geometry contracts only and publishes `MeasurementScope=DeclaredGeometry`, no automatic control hit tests, no text measurements and no semantic coverage. Its Passed result qualifies those relations only. The default `Presentation` scope retains the full native experience audit, including genuinely or intentionally covered controls; do not present a narrow geometry report as full-screen acceptance.
 
 Each contract declares its physical tolerance (`TolerancePixels`, default0.25px); it is converted through the native panel scale, independently of text measurement tolerance. Ancestor window/UI transforms are retained when comparing contact points. A rigid-control check rejects only the control's own transform.
 
@@ -58,6 +58,34 @@ no painted region or usable centre, even when the element's own bounds remain po
 Use the returned rectangle for native input and keep style eligibility separate
 from actual painted area. This adds no scan, cache, resource or timer; each call
 performs one existing native clip read and two rectangle intersections.
+
+## Native flex spacing and overlap
+
+On Unity 6.7 the presentation review reports native gap containers and compares
+resolved spacing in direct physical flex children. It accounts for margins,
+absolute decorations, hidden layout children and reversed flow. For wrapping it
+checks between both siblings and adjoining lines where the cross-axis alignment
+exposes line edges. The report counts unsupported gap layouts separately. Zero
+comparisons means the report did not qualify the spacing.
+
+Use a `HitOrder` geometry contract when two branches may receive input at
+the same position. The declared foreground branch must win Unity's normal
+pick at the center of their clipped overlap. This applies across stacking
+contexts and shares the same hit-test budget as ordinary controls. It does
+not certify transparent shapes or the entire painted overlap.
+
+The presentation report counts resolved stacking contexts, box shadows and
+gradients. These counts establish adopted native styles. Inspect actual pixels
+for the shape, color, and visibility of each affected effect. Button feedback
+snapshots include box shadows, and flat contrast defers their pixels to visual
+inspection.
+
+Each positive-gap container adds one direct-child pass within the admitted
+tree. The gap walk visits each selected hierarchy edge at most once and retains
+one previous box and one set of line edges. An explicit hit contract adds two
+native clip reads and at most one counted pick. The existing time, node, hit and
+finding budgets apply. Older supported Unity builds retain their native layout
+and hit checks without the Unity 6.7 style counters.
 
 ## Static cost ledger before implementation
 

@@ -81,6 +81,107 @@ namespace VMUnityAutomation.Editor.Tests
             yield return null;
         }
 
+#if UNITY_6000_7_OR_NEWER
+        [UnityTest]
+        public IEnumerator NativeGapCountsActiveNeighboursAndWrappedLines()
+        {
+            var group = new VisualElement { name = "Offers" };
+            Place(group, 20, 145, 140, 120);
+            group.style.flexDirection = FlexDirection.Row;
+            group.style.flexWrap = Wrap.Wrap;
+            group.style.rowGap = 12;
+            group.style.columnGap = 10;
+            surface.Add(group);
+
+            for (int index = 0; index < 3; index++)
+            {
+                var item = new VisualElement();
+                item.style.width = 60;
+                item.style.height = 30;
+                item.style.flexShrink = 0;
+                group.Add(item);
+            }
+            var decoration = new VisualElement();
+            Place(decoration, 8, 1, 80, 30);
+            group.Insert(1, decoration);
+            yield return null;
+
+            var wrapped = Review();
+            AssertPass(wrapped);
+            Assert.That(wrapped.NativeGapContainers, Is.EqualTo(1));
+            Assert.That(wrapped.NativeGapComparisons, Is.EqualTo(2));
+            Assert.That(wrapped.NativeUnsupportedGapContainers, Is.Zero);
+            Assert.That(group[2].layout.xMin - group[0].layout.xMax, Is.EqualTo(10).Within(1));
+            Assert.That(group[3].layout.yMin - group[0].layout.yMax, Is.EqualTo(12).Within(1));
+
+            group[2].style.display = DisplayStyle.None;
+            yield return null;
+            var reduced = Review();
+            AssertPass(reduced);
+            Assert.That(reduced.NativeGapComparisons, Is.EqualTo(1));
+            Assert.That(group[3].layout.xMin - group[0].layout.xMax, Is.EqualTo(10).Within(1));
+            Assert.That(group[3].layout.yMin, Is.EqualTo(group[0].layout.yMin).Within(1));
+        }
+
+        [UnityTest]
+        public IEnumerator ZIndexChangesTheNativeOverlapHitWithoutReorderingTheTree()
+        {
+            var front = new VisualElement { name = "Front" };
+            var behind = new VisualElement { name = "Behind" };
+            Place(front, 20, 145, 110, 85);
+            Place(behind, 30, 150, 110, 85);
+            surface.Add(front);
+            surface.Add(behind);
+            var expected = new VmUiAuditExpectation
+            {
+                Element = front,
+                Owner = "overlay",
+                Geometry = new VmUiAuditExpectation.GeometryContract
+                {
+                    Kind = VmUiAuditExpectation.GeometryKind.HitOrder,
+                    Reference = behind
+                }
+            };
+            var options = Options();
+            options.GeometryOnly = true;
+            yield return null;
+
+            var wrong = VmUiExperienceAudit.Review(surface, options, new[] { expected });
+            AssertRule(wrong, "hit-order");
+            Assert.That(wrong.HitOrderChecks, Is.EqualTo(1));
+            Assert.That(wrong.Findings.Single(finding => finding.Rule == "hit-order").Observed, Is.EqualTo(behind.name));
+
+            front.style.zIndex = 1;
+            yield return null;
+            var correct = VmUiExperienceAudit.Review(surface, options, new[] { expected });
+            AssertPass(correct);
+            Assert.That(correct.HitOrderChecks, Is.EqualTo(1));
+            Assert.That(surface.IndexOf(front), Is.LessThan(surface.IndexOf(behind)));
+            Assert.That(Review().NativeStackingContexts, Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator NativePaintInventoryTracksGradientsAndBoxShadows()
+        {
+            var tile = new VisualElement { name = "NativePaint" };
+            Place(tile, 20, 145, 160, 44);
+            surface.Add(tile);
+            Assert.That(Review().NativeBackgroundGradients, Is.Zero);
+
+            tile.style.backgroundImage = Background.FromGradient(BackgroundGradient.Linear(Mathf.PI / 2, new[]
+            {
+                BackgroundGradientStop.Percent(Color.red, 0),
+                BackgroundGradientStop.Percent(Color.blue, 1)
+            }));
+            tile.style.boxShadow = new BoxShadow { offset = new Vector2(8, 8), color = Color.black };
+            yield return null;
+            var painted = Review();
+            AssertPass(painted);
+            Assert.That(painted.NativeBackgroundGradients, Is.EqualTo(1));
+            Assert.That(painted.NativeBoxShadows, Is.EqualTo(1));
+        }
+#endif
+
         [UnityTest]
         public IEnumerator EmptyListReviewRejectsNativeCopyAndAcceptsTheAuthoredEmptyState()
         {

@@ -75,9 +75,11 @@ namespace VMUnityAutomation.Editor
                     ?? throw new MissingMethodException(GetUpdater.ReturnType.FullName, "Update");
                 theme = UnityEngine.Object.Instantiate(sourceTheme);
                 theme.hideFlags = HideFlags.HideAndDontSave;
+#if !UNITY_6000_7_OR_NEWER
                 var defaultSheet = typeof(StyleSheet).GetProperty("isDefaultStyleSheet", Members)
                     ?? throw new MissingMemberException(typeof(StyleSheet).FullName, "isDefaultStyleSheet");
                 defaultSheet.SetValue(theme, true);
+#endif
                 Root.styleSheets.Add(theme);
                 Root.Add(content);
             }

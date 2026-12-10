@@ -65,7 +65,9 @@ namespace VMUnityAutomation.Editor
 #endif
             private readonly MethodInfo acquireInitialStyle;
             private readonly MethodInfo applyProperties;
+#if !UNITY_6000_7_OR_NEWER
             private readonly MethodInfo finalizeApply;
+#endif
             private readonly MethodInfo compareChanges;
             private readonly MethodInfo releaseStyle;
             private readonly MethodInfo isInheritedProperty;
@@ -125,8 +127,10 @@ namespace VMUnityAutomation.Editor
                     "Acquire", STATIC_MEMBERS, 0);
                 applyProperties = RequireMethod(computedStyleType,
                     "ApplyProperties", INSTANCE_MEMBERS, 2);
+#if !UNITY_6000_7_OR_NEWER
                 finalizeApply = RequireMethod(computedStyleType,
                     "FinalizeApply", INSTANCE_MEMBERS, 1);
+#endif
                 compareChanges = RequireMethod(computedStyleType,
                     "CompareChanges", STATIC_MEMBERS, 2);
                 releaseStyle = RequireMethod(computedStyleType,
@@ -247,9 +251,11 @@ namespace VMUnityAutomation.Editor
                     applyProperties.Invoke(targetStyle, applyArguments);
                     parentStyle = applyArguments[1];
 
+#if !UNITY_6000_7_OR_NEWER
                     var finalizeArguments = new[] { parentStyle };
                     finalizeApply.Invoke(targetStyle, finalizeArguments);
                     parentStyle = finalizeArguments[0];
+#endif
 
                     var compareArguments = new[] { targetStyle, parentStyle };
                     var changes = compareChanges.Invoke(null, compareArguments);

@@ -19,7 +19,14 @@ namespace VMUnityAutomation.Runtime
         public VisualElement Group;
         public IReadOnlyList<TextElement> TextContent;
 
-        public enum GeometryKind { Anchors, Insets, PixelScale, Untransformed }
+        public enum GeometryKind
+        {
+            Anchors,
+            Insets,
+            PixelScale,
+            Untransformed,
+            HitOrder
+        }
 
         public sealed class GeometryContract
         {

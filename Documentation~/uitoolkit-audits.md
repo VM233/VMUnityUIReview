@@ -18,6 +18,22 @@ and use `runSelfTests=true` for a release gate. A finding at either warning or
 error severity makes `passed=false`; inspect the structured `kind`, location,
 and message rather than treating command transport success as an audit pass.
 
+## Flex spacing on Unity 6.7
+
+The initial-style comparison follows the Unity 6.7 style updater, which applies
+declarations directly before comparison. The legacy finalization step is used
+on Unity versions whose computed-style contract requires it. Native feedback
+previews keep the imported theme's Unity 6.7 cascade tier. Paint attribution
+uses Unity's built-in stylesheet tier to identify engine styles.
+
+For static layout proofs, resolve `gap` into `row-gap` and `column-gap` in
+declaration order before matching authoring styles. Either axis can override
+the shorthand later. Flex shrink checks include the resulting spacing between
+participating children. Unknown variable values and wrapped dimensions remain
+outside the static size proof. A native box shadow is treated as an authored
+painted box during layout review. The normal import audit and explicit CLI
+review use the same checks.
+
 ## Compound selectors
 
 Compound selectors retain every class and name token, including those following

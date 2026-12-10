@@ -35,6 +35,19 @@ namespace VMUnityAutomation.Editor.Tests
                 "The name index must consume source ranges without materializing blobs or candidates.");
         }
 
+#if UNITY_6000_7_OR_NEWER
+        [TestCase("gap", "0", true)]
+        [TestCase("gap", "0 8px", false)]
+        [TestCase("z-index", "auto", true)]
+        [TestCase("z-index", "0", false)]
+        [TestCase("box-shadow", "none", true)]
+        [TestCase("box-shadow", "8px 8px black", false)]
+        public void NativeInitialStyleDistinguishesDefaultsFromAuthoredUI(string property, string value, bool initial)
+        {
+            Assert.That(VmAutomationUIToolkitInitialStyleComparer.IsInitialValue(property, value), Is.EqualTo(initial));
+        }
+#endif
+
         [Test]
         public void DeterministicRuleCasesPass()
         {
