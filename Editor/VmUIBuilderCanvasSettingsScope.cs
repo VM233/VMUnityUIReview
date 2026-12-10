@@ -17,6 +17,9 @@ namespace VMUnityAutomation.Editor
         private UnityEngine.Object document;
         private PropertyInfo settingsProperty, viewportProperty;
         private MethodInfo restoreViewport, saveDocument;
+#if UNITY_6000_7_OR_NEWER
+        private FieldInfo viewIsUnset;
+#endif
         private string originalJson, settingsPath;
         private byte[] originalFile;
         private bool loadStarted;
@@ -29,6 +32,11 @@ namespace VMUnityAutomation.Editor
             settingsProperty = documentType.GetProperty("settings", PublicInstance)
                 ?? throw new MissingMemberException(documentType.FullName, "settings");
             var settingsType = settingsProperty.PropertyType;
+#if UNITY_6000_7_OR_NEWER
+            viewIsUnset = settingsType.GetField("ViewIsUnset", PublicInstance);
+            if (viewIsUnset == null || viewIsUnset.FieldType != typeof(bool))
+                throw new MissingFieldException(settingsType.FullName, "ViewIsUnset");
+#endif
             var create = settingsType.GetMethod("CreateOrLoadSettingsObject", BindingFlags.Static | BindingFlags.Public,
                 null, new[] { settingsType, typeof(string) }, null)
                 ?? throw new MissingMethodException(settingsType.FullName, "CreateOrLoadSettingsObject");
@@ -71,8 +79,7 @@ namespace VMUnityAutomation.Editor
                 if (Receipt.ActiveDocumentMatches)
                 {
                     var settings = settingsProperty.GetValue(document);
-                    RestoreNativeSettings(settings, originalJson,
-                        () => restoreViewport.Invoke(viewportProperty.GetValue(window), null));
+                    RestoreNativeSettings(settings, originalJson, () => PublishRestoredViewport(settings));
                     saveDocument.Invoke(document, null);
                     Receipt.NativeSettingsRestored = true;
                 }
@@ -98,6 +105,23 @@ namespace VMUnityAutomation.Editor
             publish();
             if (!string.Equals(Snapshot(settings), json, StringComparison.Ordinal))
                 throw new InvalidOperationException("The native Builder changed the restored canvas settings.");
+        }
+
+        private void PublishRestoredViewport(object settings)
+        {
+            var viewport = viewportProperty.GetValue(window);
+#if UNITY_6000_7_OR_NEWER
+            // Publishing an unset viewport normally consumes Unity's first-open framing state.
+            var originalViewIsUnset = viewIsUnset.GetValue(settings);
+            try
+            {
+                viewIsUnset.SetValue(settings, false);
+                restoreViewport.Invoke(viewport, null);
+            }
+            finally { viewIsUnset.SetValue(settings, originalViewIsUnset); }
+#else
+            restoreViewport.Invoke(viewport, null);
+#endif
         }
 
         private static string Snapshot(object settings)

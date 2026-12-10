@@ -72,6 +72,9 @@ settings-file bytes in memory. A reused active document preserves its current
 native settings as well. Every terminal path restores the actual bound native
 settings, publishes them through the native viewport, restores the exact file
 or its original absence, then retires the window. No backup file is created.
+Unity 6.7 preserves a document's first-open framing state during restoration.
+The viewport applies the saved geometry with automatic framing paused for
+that document, then restores the original first-open flag.
 `canvasSettingsRestoration` distinguishes the active-document match, native
 restoration and file restoration. A changed document is preserved; only the
 request's original settings file is restored. Any restoration error fails the

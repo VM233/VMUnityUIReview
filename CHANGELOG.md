@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.41] - 2026-12-10
+
+- Preserve the first-open framing state of Unity 6.7 UI Builder documents when restoring temporary preview settings.
+
 ## [0.1.40] - 2026-12-10
 
 - Report Unity's native importer messages and source locations in stylesheet and UXML audit findings.
