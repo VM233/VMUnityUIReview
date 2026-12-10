@@ -299,3 +299,30 @@ the label with a reasoned suppression:
 The route does not flag absolute-positioned overlay labels or labels with an
 authored visual or clipping box. The suppression appears in the report when
 `includeSuppressed=true`.
+
+## Unity 6.7 style adoption
+
+The Unity stylesheet and UXML layout gates include the imported Unity diagnostics,
+authored theme stylesheets, and the legacy background-gradient declaration. The
+asset-import coordinator republishes UXML layout checks when the shared stylesheet
+graph changes. A stylesheet can change layout owned by another document through
+its theme, imports, or a shared layout class.
+
+`uitoolkit/migrate-legacy-gradients` reads the configured authoring scope. It
+reports the original declaration location in a dry run and applies the same edit
+that the optional `automaticAudit.migrateLegacyGradients` import setting uses.
+Only a legacy linear or radial background gradient with an unambiguous owner
+is eligible. A coexisting background image or an unresolved legacy value
+produces a finding for the author. The editor uses the same asset identity and
+native importer for publication and verifies the result before reporting an edit.
+
+### Static cost ledger
+
+The migration admits at most 4,096 source files, 512 KiB per source and 16 MiB
+of source bytes per request. It walks each source and its declarations once for
+planning, produces at most 256 findings and applies at most 32 changed files in
+one batch. Asset publications occur on the Editor thread with one synchronous
+Unity import per changed asset. A rejected asset reimports its original bytes
+once. The plan holds the original and replacement bytes of changed files and
+the source mapping of one current UXML attribute. Import-triggered layout
+checks reuse the existing coalesced batch and native feedback owner.

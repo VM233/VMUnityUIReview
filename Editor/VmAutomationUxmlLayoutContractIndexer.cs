@@ -46,7 +46,7 @@ namespace VMUnityAutomation.Editor
             return index;
         }
 
-        foreach (var path in VmAutomationUIToolkitAuditUtility.FindAssetFiles(".uss", options))
+        foreach (var path in VmAutomationUIToolkitAuditUtility.FindStyleSheetFiles(options))
         {
             try
             {
@@ -280,7 +280,7 @@ namespace VMUnityAutomation.Editor
         IEnumerable<string> uxmlPaths)
     {
         var index = new UxmlLayoutContractIndex();
-        foreach (var path in VmAutomationUIToolkitAuditUtility.FindAssetFiles(".uss", options))
+        foreach (var path in VmAutomationUIToolkitAuditUtility.FindStyleSheetFiles(options))
         {
             try
             {

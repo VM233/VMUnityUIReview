@@ -207,7 +207,7 @@ namespace VMUnityAutomation.Editor
             }
         }
 
-        internal static List<DeclarationRange> ParseDeclarationRanges(string body)
+        internal static List<DeclarationRange> ParseDeclarationRanges(string body, bool includeEmptyValues = false)
         {
             body = MaskComments(body ?? "");
             var declarations = new List<DeclarationRange>();
@@ -266,7 +266,7 @@ namespace VMUnityAutomation.Editor
 
                 var property = declaration.Substring(0, colon).Trim();
                 var value = declaration.Substring(colon + 1).Trim();
-                if (property.Length > 0 && value.Length > 0)
+                if (property.Length > 0 && (value.Length > 0 || includeEmptyValues))
                 {
                     int valueStart = declarationStart + colon + 1;
                     while (valueStart < index && char.IsWhiteSpace(body[valueStart])) valueStart++;

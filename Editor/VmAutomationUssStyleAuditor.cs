@@ -113,13 +113,15 @@ namespace VMUnityAutomation.Editor
             var commonThemePath = FindCommonPanelThemePath(options);
             var commonThemeStylePaths = EnumerateImportedStylePaths(commonThemePath,
                 report.Errors);
-            var allStyleSheetPaths = VmAutomationUIToolkitAuditUtility.FindAssetFiles(".uss", options)
+            var allStyleSheetPaths = VmAutomationUIToolkitAuditUtility.FindStyleSheetFiles(options)
                 .Concat(requested)
                 .Concat(commonThemeStylePaths)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(path => path, StringComparer.Ordinal)
                 .ToList();
-            var targetPaths = requestedPathList.Count == 0 ? allStyleSheetPaths : requested;
+            var targetPaths = requestedPathList.Count == 0
+                ? allStyleSheetPaths.Where(options.Includes).ToList() : requested;
+            var targets = new HashSet<string>(targetPaths, StringComparer.OrdinalIgnoreCase);
             report.ScannedStyleSheetCount = targetPaths.Count;
             report.IndexedStyleSheetCount = allStyleSheetPaths.Count;
 
@@ -128,8 +130,11 @@ namespace VMUnityAutomation.Editor
             {
                 try
                 {
-                    rulesByPath[path] = ParseStyleSheet(path,
-                        File.ReadAllText(VmAutomationUIToolkitAuditUtility.ToFullPath(path)));
+                    string source = File.ReadAllText(VmAutomationUIToolkitAuditUtility.ToFullPath(path));
+                    var rules = ParseStyleSheet(path, source);
+                    rulesByPath[path] = rules;
+                    if (targets.Contains(path))
+                        AuditImportedAuthoring(path, source, rules, report);
                 }
                 catch (Exception exception)
                 {
@@ -150,7 +155,7 @@ namespace VMUnityAutomation.Editor
                 {
                     if (File.Exists(VmAutomationUIToolkitAuditUtility.ToFullPath(path)) == false)
                     {
-                        report.Errors.Add($"USS asset does not exist: {path}");
+                        report.Errors.Add($"Stylesheet asset does not exist: {path}");
                     }
 
                     continue;
@@ -188,6 +193,26 @@ namespace VMUnityAutomation.Editor
             if (!deferNative) report.FeedbackWork.Drain();
             report.SortIssues();
             return report;
+        }
+
+        private static void AuditImportedAuthoring(string path, string source,
+            IReadOnlyList<UssRule> rules, VmAutomationUssStyleAuditReport report)
+        {
+            foreach (var edit in VmUiLegacyGradientSource.Find(path, source, rules))
+                report.Record(new VmAutomationUssStyleAuditIssue
+                {
+                    AssetPath = path, Line = edit.Line, Selector = edit.Selector, Token = "",
+                    Kind = VmUiLegacyGradientSource.FindingKind, Severity = "error",
+                    Property = VmUiLegacyGradientSource.LegacyProperty, Value = edit.Value,
+                    Message = edit.AuditMessage
+                }, false);
+            string severity = VmUiLegacyGradientMigration.NativeIssue(path);
+            if (severity != null)
+                report.Record(new VmAutomationUssStyleAuditIssue
+                {
+                    AssetPath = path, Line = 1, Selector = "", Token = "", Kind = "native-style-import",
+                    Severity = severity, Message = VmUiLegacyGradientMigration.NativeIssueMessage(severity)
+                }, false);
         }
 
         private static UssUsageIndex BuildUsageIndex(IEnumerable<UssRule> allRules,
@@ -401,7 +426,7 @@ namespace VMUnityAutomation.Editor
 
             foreach (var importPath in GetImportedStylePaths(assetPath, text))
             {
-                if (importPath.EndsWith(".uss", StringComparison.OrdinalIgnoreCase))
+                if (VmAutomationUIToolkitAuditUtility.IsStyleSheetPath(importPath))
                 {
                     stylePaths.Add(importPath);
                 }
@@ -1360,18 +1385,20 @@ namespace VMUnityAutomation.Editor
             foreach (var path in requested)
             {
                 if (path.StartsWith("Assets/", StringComparison.Ordinal) == false ||
-                    path.EndsWith(".uss", StringComparison.OrdinalIgnoreCase) == false)
+                    !VmAutomationUIToolkitAuditUtility.IsStyleSheetPath(path))
                 {
-                    errors.Add($"USS audit path must be an Assets-relative .uss path: {path}");
+                    errors.Add($"Stylesheet audit path must be an Assets-relative .uss or .tss path: {path}");
                 }
                 else if (File.Exists(VmAutomationUIToolkitAuditUtility.ToFullPath(path)) == false)
                 {
-                    errors.Add($"USS asset does not exist: {path}");
+                    errors.Add($"Stylesheet asset does not exist: {path}");
                 }
             }
 
             return requested
-                .Where(path => File.Exists(VmAutomationUIToolkitAuditUtility.ToFullPath(path)))
+                .Where(path => path.StartsWith("Assets/", StringComparison.Ordinal) &&
+                    VmAutomationUIToolkitAuditUtility.IsStyleSheetPath(path) &&
+                    File.Exists(VmAutomationUIToolkitAuditUtility.ToFullPath(path)))
                 .ToList();
         }
     }

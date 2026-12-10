@@ -18,8 +18,12 @@ namespace VMUnityAutomation.Editor
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> PendingUiPrefabs =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> PendingMigrations =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static bool pendingStyleGraphChange;
         private static readonly Dictionary<string, string> LastFingerprints =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, string> LastMigrationFingerprints =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly AutomaticAuditState UssState = new AutomaticAuditState();
         private static readonly AutomaticAuditState UxmlState = new AutomaticAuditState();
@@ -65,6 +69,7 @@ namespace VMUnityAutomation.Editor
             return new Dictionary<string, object>
             {
                 { "enabled", enabled },
+                { "migrateLegacyGradients", settings.AutomaticMigrateLegacyGradients },
                 { "changeSource", "asset-import" },
                 { "runCount", state.RunCount },
                 { "lastRunAt", state.LastRunAt },
@@ -89,12 +94,14 @@ namespace VMUnityAutomation.Editor
                 PendingUss.Clear();
                 PendingUxml.Clear();
                 PendingUiPrefabs.Clear();
+                PendingMigrations.Clear();
+                LastMigrationFingerprints.Clear();
                 pendingStyleGraphChange = false;
                 return;
             }
 
             if (PendingUss.Count == 0 && PendingUxml.Count == 0 &&
-                PendingUiPrefabs.Count == 0 && !pendingStyleGraphChange)
+                PendingUiPrefabs.Count == 0 && PendingMigrations.Count == 0 && !pendingStyleGraphChange)
             {
                 if (prefabImpacts == null && !EditorApplication.isCompiling && !EditorApplication.isUpdating)
                 {
@@ -114,10 +121,13 @@ namespace VMUnityAutomation.Editor
                 EditorApplication.isUpdating || VmUiFeedbackContinuation.Pending > 0)
                 return;
 
-            if (settings.AutomaticUssSingleUseStyles)
-                AuditPendingUss(options);
-            else
-                PendingUss.Clear();
+            MigratePendingGradients(settings, options);
+            string[] changedSheetPaths = TakeChangedPaths(PendingUss, LastFingerprints);
+            if (settings.AutomaticUxmlLayoutContracts && changedSheetPaths.Length > 0)
+                pendingStyleGraphChange = true;
+            if (settings.AutomaticUssSingleUseStyles && changedSheetPaths.Length > 0)
+                AuditPendingUss(changedSheetPaths.Where(path => File.Exists(
+                    VmAutomationUIToolkitAuditUtility.ToFullPath(path))).ToArray(), options);
 
             if (VmUiFeedbackContinuation.Pending > 0) return;
 
@@ -139,14 +149,12 @@ namespace VMUnityAutomation.Editor
                 return;
 
             bool queued = false;
-            if (normalized.EndsWith(".uss", StringComparison.OrdinalIgnoreCase))
+            if (VmAutomationUIToolkitAuditUtility.IsStyleSheetPath(normalized))
             {
-                if (settings.AutomaticUssSingleUseStyles)
-                    PendingUss.Add(normalized);
-                if (settings.AutomaticUxmlLayoutContracts)
-                    pendingStyleGraphChange = true;
                 queued = settings.AutomaticUssSingleUseStyles ||
                          settings.AutomaticUxmlLayoutContracts;
+                if (queued)
+                    PendingUss.Add(normalized);
             }
             else if (settings.AutomaticUxmlLayoutContracts &&
                      normalized.EndsWith(".uxml", StringComparison.OrdinalIgnoreCase))
@@ -160,10 +168,9 @@ namespace VMUnityAutomation.Editor
                 PendingUiPrefabs.Add(normalized);
                 queued = true;
             }
-            else if (settings.AutomaticUxmlLayoutContracts &&
-                     normalized.EndsWith(".tss", StringComparison.OrdinalIgnoreCase))
+            if (settings.AutomaticMigrateLegacyGradients && VmUiLegacyGradientMigration.IsMigrationPath(normalized))
             {
-                pendingStyleGraphChange = true;
+                PendingMigrations.Add(normalized);
                 queued = true;
             }
 
@@ -171,9 +178,35 @@ namespace VMUnityAutomation.Editor
                 auditNotBefore = EditorApplication.timeSinceStartup + 0.35d;
         }
 
-        private static void AuditPendingUss(VmAutomationUIToolkitAuditOptions options)
+        private static void MigratePendingGradients(VmAutomationUIToolkitAuditProjectSettings settings,
+            VmAutomationUIToolkitAuditOptions options)
         {
-            string[] paths = TakeChangedPaths(PendingUss);
+            if (!settings.AutomaticMigrateLegacyGradients)
+            {
+                PendingMigrations.Clear();
+                LastMigrationFingerprints.Clear();
+                return;
+            }
+            string[] paths = TakeChangedPaths(PendingMigrations, LastMigrationFingerprints)
+                .Where(path => File.Exists(VmAutomationUIToolkitAuditUtility.ToFullPath(path))).ToArray();
+            if (paths.Length == 0)
+                return;
+            try
+            {
+                var report = VmUiLegacyGradientMigration.Run(paths, options, apply: true);
+                if (report.ChangedFiles > 0)
+                    Debug.Log($"UI Toolkit migrated legacy gradients in {report.ChangedFiles} asset(s).");
+                foreach (var issue in report.Findings.Where(row => (string)row["status"] == "blocked"))
+                    Debug.LogWarning($"UI Toolkit gradient migration at {issue["path"]}:{issue["line"]} {issue["message"]}");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"UI Toolkit gradient migration did not finish. {exception.Message}");
+            }
+        }
+
+        private static void AuditPendingUss(string[] paths, VmAutomationUIToolkitAuditOptions options)
+        {
             if (paths.Length == 0)
                 return;
 
@@ -197,8 +230,8 @@ namespace VMUnityAutomation.Editor
 
         private static void AuditPendingUxml(VmAutomationUIToolkitAuditOptions options, bool impactRebuilt)
         {
-            string[] changedUxmlPaths = TakeChangedPaths(PendingUxml);
-            string[] changedPrefabPaths = TakeChangedPaths(PendingUiPrefabs);
+            string[] changedUxmlPaths = TakeChangedPaths(PendingUxml, LastFingerprints);
+            string[] changedPrefabPaths = TakeChangedPaths(PendingUiPrefabs, LastFingerprints);
             bool styleGraphChanged = pendingStyleGraphChange;
             pendingStyleGraphChange = false;
             if (changedUxmlPaths.Length == 0 && changedPrefabPaths.Length == 0 &&
@@ -212,34 +245,19 @@ namespace VMUnityAutomation.Editor
                 prefabImpacts = new VmAutomationUxmlPrefabImpactIndex(options);
             if (changedUxmlPaths.Length == 0 && !prefabAffectsUi && !styleGraphChanged)
                 return;
-            string[] layoutPaths = prefabAffectsUi
+            string[] layoutPaths = prefabAffectsUi || styleGraphChanged
                 ? VmAutomationUIToolkitAuditUtility.FindAssetFiles(".uxml", options).ToArray()
                 : changedUxmlPaths;
             VmAutomationUxmlLayoutAuditReport report = layoutPaths.Length > 0
                 ? VmAutomationUxmlLayoutAuditor.Audit(layoutPaths,
                     false, 5000, options, deferNative: true)
                 : new VmAutomationUxmlLayoutAuditReport(5000);
-            string[] auditedPaths = layoutPaths;
-            if (styleGraphChanged)
-            {
-                string[] graphOnlyPaths = VmAutomationUIToolkitAuditUtility
-                    .FindAssetFiles(".uxml", options)
-                    .Except(layoutPaths, StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
-                VmAutomationUxmlThemeStyleAuditor.AuditProject(graphOnlyPaths, report);
-                report.ScannedUxmlCount += graphOnlyPaths.Length;
-                report.IndexedUxmlCount = Math.Max(report.IndexedUxmlCount,
-                    graphOnlyPaths.Length + layoutPaths.Length);
-                report.SortIssues();
-                auditedPaths = layoutPaths.Concat(graphOnlyPaths).ToArray();
-            }
-
             VmUiFeedbackContinuation.Run(report.FeedbackWork, () =>
             {
                 report.SortIssues();
-                UxmlState.Record(auditedPaths, report.WarningCount, report.ErrorCount + report.Errors.Count);
+                UxmlState.Record(layoutPaths, report.WarningCount, report.ErrorCount + report.Errors.Count);
                 VmAutomationUxmlLayoutAuditConsoleReporter.Log(report, true);
-            }, () => Requeue(auditedPaths, PendingUxml));
+            }, () => Requeue(layoutPaths, PendingUxml));
         }
 
         private static void Requeue(IEnumerable<string> paths, ICollection<string> pending)
@@ -251,38 +269,40 @@ namespace VMUnityAutomation.Editor
             }
         }
 
-        private static string[] TakeChangedPaths(ICollection<string> pending)
+        private static string[] TakeChangedPaths(ICollection<string> pending, IDictionary<string, string> fingerprints)
         {
             string[] paths = pending
                 .OrderBy(path => path, StringComparer.Ordinal)
                 .ToArray();
             pending.Clear();
-            return paths.Where(HasChangedSinceLastAudit).ToArray();
+            return paths.Where(path => HasChangedSinceLastAudit(path, fingerprints)).ToArray();
         }
 
-        private static bool HasChangedSinceLastAudit(string assetPath)
+        private static bool HasChangedSinceLastAudit(string assetPath, IDictionary<string, string> fingerprints)
         {
             string fullPath = VmAutomationUIToolkitAuditUtility.ToFullPath(assetPath);
             if (!File.Exists(fullPath))
             {
-                LastFingerprints.Remove(assetPath);
-                return assetPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase);
+                fingerprints.Remove(assetPath);
+                return VmAutomationUIToolkitAuditUtility.IsStyleSheetPath(assetPath) ||
+                       assetPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase);
             }
 
             string fingerprint;
             using (SHA256 sha256 = SHA256.Create())
+            using (var stream = File.OpenRead(fullPath))
             {
                 fingerprint = BitConverter.ToString(
-                        sha256.ComputeHash(File.ReadAllBytes(fullPath)))
+                        sha256.ComputeHash(stream))
                     .Replace("-", "");
             }
 
             string previous;
-            if (LastFingerprints.TryGetValue(assetPath, out previous) &&
+            if (fingerprints.TryGetValue(assetPath, out previous) &&
                 string.Equals(previous, fingerprint, StringComparison.Ordinal))
                 return false;
 
-            LastFingerprints[assetPath] = fingerprint;
+            fingerprints[assetPath] = fingerprint;
             return true;
         }
 
@@ -299,7 +319,7 @@ namespace VMUnityAutomation.Editor
             settingsCheckNotBefore = EditorApplication.timeSinceStartup + 1d;
             automaticEnabled = settings.Valid &&
                                (settings.AutomaticUssSingleUseStyles ||
-                                settings.AutomaticUxmlLayoutContracts);
+                                settings.AutomaticUxmlLayoutContracts || settings.AutomaticMigrateLegacyGradients);
         }
 
         private static void Unsubscribe()

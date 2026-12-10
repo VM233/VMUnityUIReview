@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.39] - 2026-12-10
+
+- Audit Unity import diagnostics and authored TSS alongside USS and UXML.
+- Run full UXML layout checks when the shared USS/TSS graph changes.
+- Migrate experimental linear and radial backgrounds to Unity 6.7 through an explicit tool or project opt-in at import.
+
 ## [0.1.38] - 2026-12-10
 
 - Require Automation 0.7.17 for Unity 6.7 native UI Builder previews with a game theme or runtime PanelSettings.

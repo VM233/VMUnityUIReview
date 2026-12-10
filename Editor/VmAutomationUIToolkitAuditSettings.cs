@@ -21,6 +21,7 @@ namespace VMUnityAutomation.Editor
         internal string Error = "";
         internal bool AutomaticUssSingleUseStyles = true;
         internal bool AutomaticUxmlLayoutContracts = true;
+        internal bool AutomaticMigrateLegacyGradients;
         internal bool UxmlTooltipAttributes = true;
         internal bool UxmlLocalizedText;
         internal bool RejectDefaultControlAppearance;
@@ -54,6 +55,8 @@ namespace VMUnityAutomation.Editor
                     VmAutomationUIToolkitAuditUtility.GetBool(automatic, "ussSingleUseStyles", true);
                 settings.AutomaticUxmlLayoutContracts =
                     VmAutomationUIToolkitAuditUtility.GetBool(automatic, "uxmlLayoutContracts", true);
+                settings.AutomaticMigrateLegacyGradients = VmUiLegacyGradientSource.Supported &&
+                    VmAutomationUIToolkitAuditUtility.GetBool(automatic, "migrateLegacyGradients");
 
                 Dictionary<string, object> rules = GetDictionary(values, "rules");
                 settings.UxmlTooltipAttributes =
@@ -130,6 +133,7 @@ namespace VMUnityAutomation.Editor
                 settings.Error = exception.Message;
                 settings.AutomaticUssSingleUseStyles = false;
                 settings.AutomaticUxmlLayoutContracts = false;
+                settings.AutomaticMigrateLegacyGradients = false;
                 settings.PixelGridEnabled = false;
             }
 
@@ -172,7 +176,8 @@ namespace VMUnityAutomation.Editor
                 automaticAudit = new SerializedAutomaticAudit
                 {
                     ussSingleUseStyles = AutomaticUssSingleUseStyles,
-                    uxmlLayoutContracts = AutomaticUxmlLayoutContracts
+                    uxmlLayoutContracts = AutomaticUxmlLayoutContracts,
+                    migrateLegacyGradients = AutomaticMigrateLegacyGradients
                 },
                 rules = new SerializedRules
                 {
@@ -267,6 +272,7 @@ namespace VMUnityAutomation.Editor
         {
             public bool ussSingleUseStyles;
             public bool uxmlLayoutContracts;
+            public bool migrateLegacyGradients;
         }
 
         [Serializable]

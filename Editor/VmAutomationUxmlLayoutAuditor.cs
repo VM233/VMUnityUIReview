@@ -45,10 +45,6 @@ namespace VMUnityAutomation.Editor
 
         internal const float CENTER_EPSILON = 0.01f;
 
-        internal static readonly Regex styleDeclarationRegex =
-            new Regex(@"(?:^|;)\s*(?<name>[-A-Za-z0-9]+)\s*:\s*(?<value>[^;]+)",
-                RegexOptions.Compiled);
-
         internal static readonly Regex pixelValueRegex =
             new Regex(@"^(?<value>-?(?:\d+(?:\.\d+)?|\.\d+))px$",
                 RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -194,6 +190,13 @@ namespace VMUnityAutomation.Editor
             {
                 try
                 {
+                    string severity = VmUiLegacyGradientMigration.NativeIssue(path);
+                    if (severity != null)
+                        report.Record(new VmAutomationUxmlLayoutAuditIssue
+                        {
+                            AssetPath = path, Line = 1, Element = "", ElementName = "", Kind = "native-style-import",
+                            Severity = severity, Message = VmUiLegacyGradientMigration.NativeIssueMessage(severity)
+                        }, false);
                     AuditText(path,
                         File.ReadAllText(VmAutomationUIToolkitAuditUtility.ToFullPath(path)),
                         layoutContracts, elementNameReferences, report,
@@ -234,6 +237,13 @@ namespace VMUnityAutomation.Editor
                 generatedPreviews = null)
         {
             var document = XDocument.Parse(text, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo);
+            foreach (var edit in VmUiLegacyGradientSource.Find(assetPath, text, document: document))
+                report.Record(new VmAutomationUxmlLayoutAuditIssue
+                {
+                    AssetPath = assetPath, Line = edit.Line, Element = edit.Selector, ElementName = "",
+                    Kind = VmUiLegacyGradientSource.FindingKind, Severity = "error", AttributeName = "style",
+                    AttributeValue = edit.Value, Message = edit.AuditMessage
+                }, false);
             IndexUxmlDocument(document, layoutContracts);
             options = options ?? VmAutomationUIToolkitAuditOptions.FromArguments(
                 new Dictionary<string, object> { { "useProjectSettings", false } });
@@ -319,12 +329,12 @@ namespace VMUnityAutomation.Editor
                 {
                     if (containsText)
                         textEntryCount++;
-                    foreach (Match declaration in styleDeclarationRegex.Matches(
+                    foreach (var declaration in VmAutomationUssStyleSheetParser.ParseDeclarationRanges(
                                  (string)element.Attribute("style") ?? string.Empty))
                     {
-                        if (string.Equals(declaration.Groups["name"].Value, "background-image",
+                        if (string.Equals(declaration.Property, "background-image",
                                 StringComparison.OrdinalIgnoreCase) &&
-                            declaration.Groups["value"].Value.TrimStart().StartsWith("url(",
+                            declaration.Value.StartsWith("url(",
                                 StringComparison.OrdinalIgnoreCase))
                             imageCount++;
                     }
@@ -1362,10 +1372,10 @@ namespace VMUnityAutomation.Editor
         internal static Dictionary<string, string> ParseStyle(string style, bool expandGap = false)
         {
             var properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (Match declaration in styleDeclarationRegex.Matches(style ?? ""))
+            foreach (var declaration in VmAutomationUssStyleSheetParser.ParseDeclarationRanges(style))
             {
-                string name = declaration.Groups["name"].Value.Trim();
-                string value = declaration.Groups["value"].Value.Trim();
+                string name = declaration.Property;
+                string value = declaration.Value;
 #if UNITY_6000_7_OR_NEWER
                 if (expandGap && string.Equals(name, "gap", StringComparison.OrdinalIgnoreCase))
                 {

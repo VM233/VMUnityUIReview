@@ -54,7 +54,7 @@ namespace VMUnityAutomation.Editor
                 result["selfTests"] = selfTests;
                 if (selfTests.TryGetValue("passed", out var passed) &&
                     passed is bool passedValue && passedValue == false)
-                    result["success"] = false;
+                    result["passed"] = false;
             }
 
             return result;

@@ -2,6 +2,8 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -15,6 +17,7 @@ namespace VMUnityAutomation.Editor.Tests
         private const string Root = "Assets/VM Unity Automation Audit Import Tests";
         private const string StylePath = Root + "/Audit Style.uss";
         private const string LayoutPath = Root + "/Audit Layout.uxml";
+        private const string ThemePath = Root + "/Audit Theme.tss";
         private string configurationPath;
         private byte[] originalConfiguration;
         private bool folderOwned;
@@ -186,6 +189,157 @@ namespace VMUnityAutomation.Editor.Tests
             yield return AwaitLayoutRun(before + 1);
         }
 
+#if UNITY_6000_7_OR_NEWER
+        [UnityTest]
+        public IEnumerator ImportsMigrateLegacyUssTssAndInlineGradientsToNativePaint()
+        {
+            Configure(false, migrateGradients: true);
+            const string legacy = VmUiLegacyGradientSource.LegacyProperty;
+            const string native = VmUiLegacyGradientSource.NativeProperty;
+            const string linear = "linear-gradient(90deg, #ff0000 0%, #0000ff 100%)";
+            const string radial = "radial-gradient(ellipse, #ff0000 0%, #0000ff 100%)";
+            string styleSource = "/* " + legacy + ": unchanged; */\r\n" +
+                ".linear { " + legacy + ": " + linear + "; }\r\n";
+            string themeSource = "@import url(\"unity-theme://default\");\n" +
+                ".radial { " + legacy + ": " + radial + "; }\n";
+            string layoutSource = "<ui:UXML xmlns:ui=\"UnityEngine.UIElements\">\r\n" +
+                "  <ui:VisualElement class=\"linear\"/><ui:VisualElement class=\"radial\"/>\r\n" +
+                "  <ui:VisualElement class=\"inline\" style='/* &quot;;&amp; */\r\n" +
+                "    " + legacy + ": " + radial + ";' />\r\n</ui:UXML>\r\n";
+            File.WriteAllText(StylePath, styleSource, new UTF8Encoding(true));
+            File.WriteAllText(ThemePath, themeSource);
+            File.WriteAllText(LayoutPath, layoutSource);
+            var paths = new[] { StylePath, ThemePath, LayoutPath };
+            foreach (string path in paths) Import(path);
+            var guids = paths.Select(path => AssetDatabase.AssetPathToGUID(path)).ToArray();
+            Assert.That(guids, Has.All.Not.Empty);
+
+            var options = AuditOptions();
+            var preview = VmUiLegacyGradientMigration.Run(paths, options, apply: false);
+            Assert.That(preview.LegacyDeclarations, Is.EqualTo(3));
+            Assert.That(preview.ChangedFiles, Is.Zero);
+            Assert.That(preview.Findings.Select(row => row["line"]), Is.EqualTo(new object[] { 2, 2, 4 }));
+            Assert.That(File.ReadAllText(LayoutPath), Is.EqualTo(layoutSource));
+
+            var styleAudit = VmAutomationUssStyleAuditor.Audit(new[] { ThemePath }, false, 40, options);
+            Assert.That(styleAudit.Issues.Any(issue => issue.AssetPath == ThemePath &&
+                issue.Kind == VmUiLegacyGradientSource.FindingKind), Is.True);
+            var layoutAudit = VmAutomationUxmlLayoutAuditor.Audit(new[] { LayoutPath }, false, 40, options);
+            Assert.That(layoutAudit.Issues.Any(issue => issue.AssetPath == LayoutPath &&
+                issue.Kind == VmUiLegacyGradientSource.FindingKind), Is.True);
+
+            for (int frame = 0; frame < 240 && File.ReadAllText(LayoutPath) == layoutSource; frame++)
+                yield return null;
+            Assert.That(File.ReadAllText(LayoutPath), Is.EqualTo(layoutSource.Replace(legacy, native)));
+            Assert.That(File.ReadAllText(StylePath), Is.EqualTo(styleSource.Replace(legacy + ": " + linear, native + ": " + linear)));
+            Assert.That(File.ReadAllBytes(StylePath).Take(3), Is.EqualTo(new byte[] { 0xef, 0xbb, 0xbf }));
+            Assert.That(File.ReadAllText(ThemePath), Is.EqualTo(themeSource.Replace(legacy, native)));
+            Assert.That(paths.Select(path => AssetDatabase.AssetPathToGUID(path)), Is.EqualTo(guids));
+            Assert.That(paths.Select(VmUiLegacyGradientMigration.NativeIssue), Is.All.Null);
+            Assert.That(VmUiLegacyGradientMigration.Run(paths, options, apply: true).LegacyDeclarations, Is.Zero);
+
+            var focus = EditorWindow.focusedWindow;
+            var window = ScriptableObject.CreateInstance<GradientFixtureWindow>();
+            try
+            {
+                var layout = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(LayoutPath).Instantiate();
+                layout.styleSheets.Add(AssetDatabase.LoadAssetAtPath<StyleSheet>(StylePath));
+                layout.styleSheets.Add(AssetDatabase.LoadAssetAtPath<StyleSheet>(ThemePath));
+                window.rootVisualElement.Add(layout);
+                window.Show();
+                yield return null;
+                yield return null;
+                AssertGradient(layout.Q(className: "linear"), GradientType.Linear);
+                AssertGradient(layout.Q(className: "radial"), GradientType.Radial);
+                AssertGradient(layout.Q(className: "inline"), GradientType.Radial);
+            }
+            finally
+            {
+                window.Close();
+                if (focus != null) focus.Focus();
+            }
+        }
+
+        [Test]
+        public void MigrationReportsConflictingPaintAndLeavesOutOfScopeFilesUntouched()
+        {
+            Configure(false);
+            string source = ".example { -unity-background-image-gradient: linear-gradient(red, blue); " +
+                "background-image: none; }\n";
+            File.WriteAllText(StylePath, source);
+            Import(StylePath);
+            var options = AuditOptions();
+            var report = VmUiLegacyGradientMigration.Run(new[] { StylePath, "Assets/Unowned.uss" }, options, apply: true);
+            Assert.That(report.LegacyDeclarations, Is.EqualTo(1));
+            Assert.That(report.ChangedFiles, Is.Zero);
+            Assert.That(report.BlockedFiles, Is.EqualTo(2));
+            Assert.That(report.Findings.Single(row => (string)row["path"] == StylePath)["message"],
+                Does.Contain("also sets background-image"));
+            Assert.That(File.ReadAllText(StylePath), Is.EqualTo(source));
+        }
+
+        [TestCase("gap", "3px invalid")]
+        [TestCase("z-index", "invalid")]
+        [TestCase("box-shadow", "invalid")]
+        [TestCase("background-image", "linear-gradient(invalid, #000)")]
+        public void NativeImportDiagnosticsRejectInvalidUnity67Styles(string property, string value)
+        {
+            Configure(false);
+            File.WriteAllText(StylePath, $".example {{ {property}: {value}; }}\n");
+            bool previousLogPolicy = LogAssert.ignoreFailingMessages;
+            try
+            {
+                LogAssert.ignoreFailingMessages = true;
+                Import(StylePath);
+            }
+            finally { LogAssert.ignoreFailingMessages = previousLogPolicy; }
+            var report = VmAutomationUssStyleAuditor.Audit(new[] { StylePath }, false, 40, AuditOptions());
+            Assert.That(report.Passed, Is.False);
+            Assert.That(report.Issues.Any(issue => issue.AssetPath == StylePath && issue.Kind == "native-style-import"),
+                Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator AThemeOnlyChangeRunsFullLayoutRulesOnItsUnchangedUxml()
+        {
+            Configure(false);
+            File.WriteAllText(ThemePath, "@import url(\"unity-theme://default\");\n.example { gap: 6px; }\n");
+            File.WriteAllText(LayoutPath, "<ui:UXML xmlns:ui=\"UnityEngine.UIElements\">" +
+                "<ui:VisualElement class=\"example\" tooltip=\"Authored tooltip\"/></ui:UXML>");
+            Import(ThemePath);
+            Import(LayoutPath);
+            int before = LayoutRunCount();
+            Configure(true, layout: true);
+            File.WriteAllText(ThemePath, "@import url(\"unity-theme://default\");\n.example { gap: 9px; }\n");
+            Import(ThemePath);
+            yield return AwaitLayoutRun(before + 1);
+
+            var state = VmAutomationUIToolkitAutomaticAuditCoordinator.GetStatus(".uxml");
+            Assert.That((string[])state["lastPaths"], Is.EqualTo(new[] { LayoutPath }));
+            Assert.That(Convert.ToInt32(state["lastWarningCount"]), Is.GreaterThan(0),
+                "A stylesheet graph refresh must run normal UXML rules, including authored attributes.");
+            Assert.That((string[])Status()["lastPaths"], Is.EqualTo(new[] { ThemePath }));
+        }
+
+        private static VmAutomationUIToolkitAuditOptions AuditOptions() =>
+            VmAutomationUIToolkitAuditOptions.FromProjectSettings(VmAutomationUIToolkitAuditProjectSettings.Load());
+
+        private static void Import(string path) =>
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+
+        private static void AssertGradient(VisualElement element, GradientType type)
+        {
+            Assert.That(element.panel, Is.Not.Null);
+            var gradient = element.resolvedStyle.backgroundImage.gradient;
+            Assert.That(gradient.IsEmpty(), Is.False);
+            Assert.That(gradient.type, Is.EqualTo(type));
+            Assert.That(gradient.stops.Select(stop => stop.color), Is.EqualTo(new[] { Color.red, Color.blue }));
+            Assert.That(gradient.stops.Select(stop => stop.position), Is.EqualTo(new[] { 0f, 1f }));
+        }
+
+        private sealed class GradientFixtureWindow : EditorWindow { }
+#endif
+
         [Test]
         public void PrefabObjectIdentityIsNotAnElementBindingButRealReferencesRemain()
         {
@@ -274,12 +428,13 @@ namespace VMUnityAutomation.Editor.Tests
         private static void WriteStyle(int margin) =>
             File.WriteAllText(StylePath, ".shared-entry { margin-left: " + margin + "px; }\n");
 
-        private static void Configure(bool enabled)
+        private static void Configure(bool enabled, bool migrateGradients = false, bool layout = false)
         {
             var settings = new VmAutomationUIToolkitAuditProjectSettings
             {
                 AutomaticUssSingleUseStyles = enabled,
-                AutomaticUxmlLayoutContracts = false
+                AutomaticUxmlLayoutContracts = layout,
+                AutomaticMigrateLegacyGradients = migrateGradients
             };
             settings.AssetRoots.Clear();
             settings.AssetRoots.Add(Root);

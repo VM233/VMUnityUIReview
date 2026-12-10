@@ -128,6 +128,17 @@ namespace VMUnityAutomation.Editor
             return paths.OrderBy(path => path, StringComparer.Ordinal);
         }
 
+        internal static bool IsStyleSheetPath(string path)
+        {
+            return path.EndsWith(".uss", StringComparison.OrdinalIgnoreCase) ||
+                   path.EndsWith(".tss", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static IEnumerable<string> FindStyleSheetFiles(VmAutomationUIToolkitAuditOptions options)
+        {
+            return FindAssetFiles(".uss", options).Concat(FindAssetFiles(".tss", options));
+        }
+
         internal static IEnumerable<string> FindRuntimeSourceFiles(
             VmAutomationUIToolkitAuditOptions options)
         {
