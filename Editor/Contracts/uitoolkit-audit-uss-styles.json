@@ -1,6 +1,6 @@
 {
   "route": "uitoolkit/audit-uss-styles",
-  "description": "Audit authored USS and TSS for ownership, Unity import diagnostics and legacy background gradient declarations. Hard errors include grouped selector lists, margin or padding shorthand, empty selector blocks, resetting a loaded shared font to none or initial, fixed font size combined with effective auto sizing, fully inlineable single-consumer selectors, invariant declarations retained only by state anchors, repeated declaration bundles, redundant component classes, and page-scoped styles that cross reusable component ownership. It also reports ineffective or redundant layout, text, and background scale-mode declarations while preserving bounded flex, visual, interaction, state, and measured optical contracts. Native enabled Button hover and pressed target styles must differ after the real theme/template cascade; missing, overridden, focus-only and incomplete feedback are errors. Unity 6000.6+ USS-only feedback scope evaluates independent structural projections of imported target selectors through Unity UQuery, including affected ancestors and descendants; real paint keeps all pseudo states. UXML, theme and earlier-engine requests retain whole-host coverage. Native flat-surface text and control-boundary contrast are measured across enabled states, including both native group selection variants. Textures, opacity, runtime-generated controls and visual clarity require separate runtime evidence. Projects opting into rules.rejectDefaultControlAppearance also reject actual Unity default-theme paint and built-in UI resources, including generated parts, inherited text, boolean values and interaction/disabled states. Current attached runtime parts are checked by resource-audit; manual art review remains required. With that policy enabled, complete native control observations continue between Editor updates; source/domain changes, cancellation or failure produce incomplete coverage and retire every owned panel before publication.",
+  "description": "Audit authored USS and TSS for ownership, Unity import diagnostics and legacy background gradient declarations. Hard errors include grouped selector lists, margin or padding shorthand, empty selector blocks, resetting a loaded shared font to none or initial, fixed font size combined with effective auto sizing, fully inlineable single-consumer selectors, invariant declarations retained only by state anchors, repeated declaration bundles, redundant component classes, and page-scoped styles that cross reusable component ownership. It also reports ineffective or redundant layout, text, and background scale-mode declarations while preserving bounded flex, visual, interaction, state, and measured optical contracts. Native enabled Button hover and pressed target styles must differ after the real theme/template cascade; missing, overridden, focus-only and incomplete feedback are errors. Unity 6000.6+ USS-only feedback scope evaluates independent structural projections of imported target selectors through Unity UQuery, including affected ancestors and descendants; real paint keeps all pseudo states. UXML, theme and earlier-engine requests retain whole-host coverage. Native flat-surface text and control-boundary contrast are measured across enabled states, including both native group selection variants. Textures, opacity, runtime-generated controls and visual clarity require separate runtime evidence. The opt-in rules.rejectFocusAppearance policy rejects focus-dependent selectors in owned USS/TSS, including styles outside the other audit roots. Projects opting into rules.rejectDefaultControlAppearance also reject actual Unity default-theme paint and built-in UI resources, including generated parts, inherited text, boolean values and interaction/disabled states. Current attached runtime parts are checked by resource-audit; manual art review remains required. With that policy enabled, complete native control observations continue between Editor updates; source/domain changes, cancellation or failure produce incomplete coverage and retire every owned panel before publication.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -154,6 +154,10 @@
         },
         "description": "`selfTests` response field for `uitoolkit/audit-uss-styles`."
       },
+      "scannedFocusStyleSheets": {
+        "type": "integer",
+        "description": "Owned USS and TSS files checked for focus selectors."
+      },
       "scannedStyleSheets": {
         "type": "integer",
         "description": "`scannedStyleSheets` response field for `uitoolkit/audit-uss-styles`."
@@ -218,6 +222,9 @@
           "contrastScope": { "type": "string" },
           "styleOriginCacheHits": { "type": "integer" },
           "fieldOwners": { "type": "integer" },
+          "focusAppearanceChecked": { "type": "boolean" },
+          "focusOwners": { "type": "integer" },
+          "focusPairs": { "type": "integer" },
           "observationBudgetMilliseconds": { "type": "integer" },
           "observationBudgetUnit": { "type": "string" },
           "controlSkins": { "type": ["object", "null"], "properties": { "samples": {"type":"integer"}, "findings": {"type":"integer"}, "scope": {"type":"string"}, "manualArtReviewRequired": {"type":"boolean"} }, "additionalProperties": false },
@@ -266,6 +273,7 @@
     "required": [
       "passed",
       "scannedStyleSheets",
+      "scannedFocusStyleSheets",
       "indexedStyleSheets",
       "indexedUxmlFiles",
       "indexedRuntimeSources",

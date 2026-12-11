@@ -115,18 +115,18 @@ namespace VMUnityAutomation.Editor
                         coverage.FocusPairs++;
                         for (int i = 0; i < before.Length; i++)
                         {
-                            string property = before[i].FocusDifference(after[i]);
-                            if (property == null || !IsDisplayed(sampled[i], ignoreOwnVisibility: true)) continue;
+                            if (!IsDisplayed(sampled[i], ignoreOwnVisibility: true)) continue;
+                            string properties = string.Join(", ", before[i].FocusDifferences(after[i]));
+                            if (properties.Length == 0) continue;
                             string ownerPath = VmAutomationUIToolkitElementUtility.GetElementPath(panel.Root, owner);
                             string target = VmAutomationUIToolkitElementUtility.GetElementPath(panel.Root, sampled[i]);
                             record(new VmAutomationUssStyleAuditIssue
                             {
-                                AssetPath = path, Selector = ownerPath, Token = owner.name, Property = property,
+                                AssetPath = path, Selector = ownerPath, Token = owner.name, Property = properties,
                                 Severity = "error", Kind = NativeFinding,
-                                Message = "Focus changes " + property + " in " + state + " at " + target +
+                                Message = "Focus changes " + properties + " in " + state + " at " + target +
                                     ". Use the same resolved appearance with and without focus."
                             });
-                            break;
                         }
 
                         VmUiButtonPaint[] Capture(bool focused)

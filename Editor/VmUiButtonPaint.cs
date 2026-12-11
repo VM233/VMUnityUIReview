@@ -96,11 +96,10 @@ namespace VMUnityAutomation.Editor
             return elements.Select(element => new VmUiButtonPaint(element, focusAppearance)).ToArray();
         }
 
-        internal string FocusDifference(VmUiButtonPaint focused)
+        internal IEnumerable<string> FocusDifferences(VmUiButtonPaint focused)
         {
             for (int i = 0; i < values.Length; i++)
-                if (!Equals(values[i], focused.values[i])) return PaintNames[i];
-            return null;
+                if (!Equals(values[i], focused.values[i])) yield return PaintNames[i];
         }
 
         internal static bool Same(VmUiButtonPaint[] left, VmUiButtonPaint[] right)

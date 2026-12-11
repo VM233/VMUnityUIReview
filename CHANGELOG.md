@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.43] - 2026-12-11
+
+- Publish the focus coverage fields in the CLI contracts.
+- Report every observed focus appearance change in a comparison, including changes to generated children.
+
 ## [0.1.42] - 2026-12-11
 
 - Add an opt-in focus appearance policy for authored USS/TSS and native template controls.

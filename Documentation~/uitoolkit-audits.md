@@ -336,7 +336,7 @@ The USS and UXML audits also clone the authored layout hosts with their imported
 theme and compare resolved focus appearance with the pointer held in the
 same normal, hovered or pressed state. The pass includes focusable Labels,
 Buttons and generated field inputs, and samples both values for boolean fields
-and selection Buttons. It reports the focus owner, a changed property, and
+and selection Buttons. It reports the focus owner, changed sampled properties, and
 the number of owners and paired samples. Runtime-only screens and C# event
 effects still need a player-path test. Caret and text selection are input behavior.
 Only a legacy linear or radial background gradient with an unambiguous owner
