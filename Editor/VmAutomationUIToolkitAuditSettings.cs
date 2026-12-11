@@ -25,10 +25,12 @@ namespace VMUnityAutomation.Editor
         internal bool UxmlTooltipAttributes = true;
         internal bool UxmlLocalizedText;
         internal bool RejectDefaultControlAppearance;
+        internal bool RejectFocusAppearance;
         internal bool ValidateWorkContextOwnership;
         internal bool PixelGridEnabled;
         internal int PixelGridStep = 3;
         internal readonly List<string> AssetRoots = new List<string> { "Assets" };
+        internal readonly List<string> FocusStyleRoots = new List<string>();
         internal readonly List<string> RuntimeSourceRoots = new List<string> { "Assets" };
         internal readonly List<string> ExcludePaths = new List<string>();
         internal readonly List<string> RequiredInteractionScopes = new List<string>();
@@ -65,6 +67,8 @@ namespace VMUnityAutomation.Editor
                     VmAutomationUIToolkitAuditUtility.GetBool(rules, "uxmlLocalizedText", false);
                 settings.RejectDefaultControlAppearance =
                     VmAutomationUIToolkitAuditUtility.GetBool(rules, "rejectDefaultControlAppearance", false);
+                settings.RejectFocusAppearance =
+                    VmAutomationUIToolkitAuditUtility.GetBool(rules, "rejectFocusAppearance", false);
                 settings.ValidateWorkContextOwnership =
                     VmAutomationUIToolkitAuditUtility.GetBool(rules, "validateWorkContextOwnership", false);
 
@@ -77,6 +81,7 @@ namespace VMUnityAutomation.Editor
                     throw new InvalidDataException("pixelGrid.step must be a positive integer.");
 
                 ReplaceListWhenPresent(values, "assetRoots", settings.AssetRoots);
+                ReplaceListWhenPresent(values, "focusStyleRoots", settings.FocusStyleRoots);
                 ReplaceListWhenPresent(values, "runtimeSourceRoots", settings.RuntimeSourceRoots);
                 ReplaceListWhenPresent(values, "excludePaths", settings.ExcludePaths);
                 settings.RequiredInteractionScopes.AddRange(ReadRequiredInteractionScopes(values));
@@ -119,6 +124,7 @@ namespace VMUnityAutomation.Editor
                     }
                 }
                 NormalizeList(settings.AssetRoots);
+                NormalizeList(settings.FocusStyleRoots);
                 NormalizeList(settings.RuntimeSourceRoots);
                 NormalizeList(settings.ExcludePaths);
 
@@ -184,6 +190,7 @@ namespace VMUnityAutomation.Editor
                     uxmlTooltipAttributes = UxmlTooltipAttributes,
                     uxmlLocalizedText = UxmlLocalizedText,
                     rejectDefaultControlAppearance = RejectDefaultControlAppearance,
+                    rejectFocusAppearance = RejectFocusAppearance,
                     validateWorkContextOwnership = ValidateWorkContextOwnership
                 },
                 pixelGrid = new SerializedPixelGrid
@@ -192,6 +199,7 @@ namespace VMUnityAutomation.Editor
                     step = Math.Max(1, PixelGridStep)
                 },
                 assetRoots = AssetRoots.ToArray(),
+                focusStyleRoots = FocusStyleRoots.ToArray(),
                 runtimeSourceRoots = RuntimeSourceRoots.ToArray(),
                 excludePaths = ExcludePaths.ToArray(),
                 requiredInteractionScopes = RequiredInteractionScopes.ToArray(),
@@ -252,6 +260,7 @@ namespace VMUnityAutomation.Editor
             public SerializedRules rules;
             public SerializedPixelGrid pixelGrid;
             public string[] assetRoots;
+            public string[] focusStyleRoots;
             public string[] runtimeSourceRoots;
             public string[] excludePaths;
             public string[] requiredInteractionScopes;
@@ -281,6 +290,7 @@ namespace VMUnityAutomation.Editor
             public bool uxmlTooltipAttributes = true;
             public bool uxmlLocalizedText;
             public bool rejectDefaultControlAppearance;
+            public bool rejectFocusAppearance;
             public bool validateWorkContextOwnership;
         }
 

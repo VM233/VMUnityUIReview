@@ -106,12 +106,19 @@ namespace VMUnityAutomation.Editor
                 nextStateChain.Add(node);
                 nextStateMembers.Add(node);
             }
+            bool separateFocus = focused && !nextStateMembers.Contains(focusOwner);
             foreach (VisualElement node in stateChain)
-                if (!nextStateMembers.Contains(node)) ApplyState(node, false, false, false);
+                if (!nextStateMembers.Contains(node) && !(separateFocus && node == focusOwner))
+                    ApplyState(node, false, false, false);
             foreach (VisualElement node in nextStateChain)
                 ApplyState(node, hovered, node == stateOwner && pressed, node == focusOwner && focused);
             stateChain.Clear();
             stateChain.AddRange(nextStateChain);
+            if (separateFocus)
+            {
+                ApplyState(focusOwner, false, false, true);
+                stateChain.Add(focusOwner);
+            }
             using (NativeStylesMarker.Auto()) updateStyles.Invoke(updater, null);
         }
 

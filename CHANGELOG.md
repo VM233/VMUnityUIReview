@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.42] - 2026-12-11
+
+- Add an opt-in focus appearance policy for authored USS/TSS and native template controls.
+- Compare focused and unfocused controls in the same normal, hover, pressed and selection state. Report error locations and audited owner and pair counts.
+
 ## [0.1.41] - 2026-12-10
 
 - Preserve the first-open framing state of Unity 6.7 UI Builder documents when restoring temporary preview settings.

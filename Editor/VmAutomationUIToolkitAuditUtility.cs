@@ -108,10 +108,17 @@ namespace VMUnityAutomation.Editor
         }
 
         internal static IEnumerable<string> FindAssetFiles(string extension,
-            VmAutomationUIToolkitAuditOptions options)
+            VmAutomationUIToolkitAuditOptions options) => FindAssetFiles(extension, options.AssetRoots, options.Includes);
+
+        internal static IEnumerable<string> FindFocusStyleFiles(VmAutomationUIToolkitAuditOptions options) =>
+            FindAssetFiles(".uss", options.FocusStyleRoots, options.IncludesFocusStyle)
+                .Concat(FindAssetFiles(".tss", options.FocusStyleRoots, options.IncludesFocusStyle));
+
+        private static IEnumerable<string> FindAssetFiles(string extension, IEnumerable<string> roots,
+            Func<string, bool> includes)
         {
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string root in options.AssetRoots)
+            foreach (string root in roots)
             {
                 string fullRoot = ToFullPath(root);
                 if (!Directory.Exists(fullRoot))
@@ -121,7 +128,7 @@ namespace VMUnityAutomation.Editor
                              SearchOption.AllDirectories))
                 {
                     string assetPath = ToAssetPath(fullPath);
-                    if (options.Includes(assetPath))
+                    if (includes(assetPath))
                         paths.Add(assetPath);
                 }
             }

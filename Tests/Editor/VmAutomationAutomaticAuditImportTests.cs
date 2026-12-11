@@ -115,6 +115,44 @@ namespace VMUnityAutomation.Editor.Tests
         }
 
         [UnityTest]
+        public IEnumerator FocusSelectorsAreRejectedInImportedUssAndTssOutsideLayoutRoots()
+        {
+            var settings = new VmAutomationUIToolkitAuditProjectSettings
+            {
+                AutomaticUssSingleUseStyles = true,
+                AutomaticUxmlLayoutContracts = false,
+                RejectFocusAppearance = true
+            };
+            settings.AssetRoots.Clear();
+            settings.AssetRoots.Add(Root + "/Layout Root");
+            settings.FocusStyleRoots.Add(Root);
+            settings.RuntimeSourceRoots.Clear();
+            settings.RuntimeSourceRoots.Add(Root);
+            settings.Save();
+
+            int before = RunCount();
+            File.WriteAllText(StylePath, ".test:hover:focus > .child { color: white; }\n");
+            File.WriteAllText(ThemePath, "@import url(\"unity-theme://default\");\n.test:focus { color: white; }\n");
+            foreach (string path in new[] { StylePath, ThemePath })
+            {
+                LogAssert.Expect(LogType.Error,
+                    new System.Text.RegularExpressions.Regex(@"\[USS Style Audit\] " +
+                        System.Text.RegularExpressions.Regex.Escape(path) + @":\d+ .*Remove the focus-dependent selector"));
+                Import(path);
+            }
+            yield return AwaitRun(before + 1);
+            Assert.That(Status()["lastErrorCount"], Is.EqualTo(2));
+            Assert.That((string[])Status()["lastPaths"], Is.EquivalentTo(new[] { StylePath, ThemePath }));
+
+            var options = VmAutomationUIToolkitAuditOptions.FromProjectSettings(null);
+            var report = VmAutomationUssStyleAuditor.Audit(null, false, 30, options);
+            Assert.That(report.ScannedFocusStyleSheetCount, Is.EqualTo(2));
+            Assert.That(report.Issues.Where(issue => issue.Kind == VmUiFocusAppearanceAudit.SelectorFinding)
+                .Select(issue => issue.AssetPath), Is.EquivalentTo(new[] { StylePath, ThemePath }));
+            Assert.That(report.Passed, Is.False);
+        }
+
+        [UnityTest]
         public IEnumerator PrefabImpactRetainsBindingsAndTheirRemovalWithoutAuditingPureGeometry()
         {
             var settings = new VmAutomationUIToolkitAuditProjectSettings

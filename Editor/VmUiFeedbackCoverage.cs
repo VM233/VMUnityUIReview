@@ -18,7 +18,8 @@ namespace VMUnityAutomation.Editor
         private readonly Stopwatch observationWatch = Stopwatch.StartNew();
         internal int Hosts, Buttons, DisabledButtons, StateUpdates, Samples;
         internal int StyleMatchQueries, UnaffectedButtons, StyleOriginCacheHits;
-        internal int FieldOwners;
+        internal int FieldOwners, FocusOwners, FocusPairs;
+        internal bool FocusAppearanceChecked;
         internal int ContrastSamples, UnmeasuredContrastSamples, TextContrastChecks, BoundaryContrastChecks;
         internal int SelectionVariants;
         internal bool Complete = true;
@@ -43,6 +44,7 @@ namespace VMUnityAutomation.Editor
             { "styleMatchQueries", StyleMatchQueries }, { "unaffectedButtons", UnaffectedButtons },
             { "styleOriginCacheHits", StyleOriginCacheHits },
             { "fieldOwners", FieldOwners },
+            { "focusAppearanceChecked", FocusAppearanceChecked }, { "focusOwners", FocusOwners }, { "focusPairs", FocusPairs },
             { "contrastSamples", ContrastSamples }, { "unmeasuredContrastSamples", UnmeasuredContrastSamples },
             { "selectionVariants", SelectionVariants },
             { "textContrastChecks", TextContrastChecks }, { "boundaryContrastChecks", BoundaryContrastChecks },

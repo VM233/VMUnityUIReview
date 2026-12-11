@@ -113,7 +113,12 @@ namespace VMUnityAutomation.Editor
             var commonThemePath = FindCommonPanelThemePath(options);
             var commonThemeStylePaths = EnumerateImportedStylePaths(commonThemePath,
                 report.Errors);
+            string[] focusPaths = !options.RejectFocusAppearance ? Array.Empty<string>() : requestedPathList.Count == 0
+                ? VmAutomationUIToolkitAuditUtility.FindFocusStyleFiles(options).ToArray()
+                : requested.Where(options.IncludesFocusStyle).ToArray();
+            var focusTargets = new HashSet<string>(focusPaths, StringComparer.OrdinalIgnoreCase);
             var allStyleSheetPaths = VmAutomationUIToolkitAuditUtility.FindStyleSheetFiles(options)
+                .Concat(focusPaths)
                 .Concat(requested)
                 .Concat(commonThemeStylePaths)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -123,6 +128,7 @@ namespace VMUnityAutomation.Editor
                 ? allStyleSheetPaths.Where(options.Includes).ToList() : requested;
             var targets = new HashSet<string>(targetPaths, StringComparer.OrdinalIgnoreCase);
             report.ScannedStyleSheetCount = targetPaths.Count;
+            report.ScannedFocusStyleSheetCount = focusTargets.Count;
             report.IndexedStyleSheetCount = allStyleSheetPaths.Count;
 
             var rulesByPath = new Dictionary<string, List<UssRule>>(StringComparer.OrdinalIgnoreCase);
@@ -134,6 +140,8 @@ namespace VMUnityAutomation.Editor
                     string source = File.ReadAllText(VmAutomationUIToolkitAuditUtility.ToFullPath(path));
                     var rules = ParseStyleSheet(path, source);
                     rulesByPath[path] = rules;
+                    if (focusTargets.Contains(path))
+                        VmUiFocusAppearanceAudit.AuditSelectors(rules, issue => report.Record(issue, false));
                     if (targets.Contains(path) && !AuditImportedAuthoring(path, source, rules, report))
                         rejectedSources.Add(path);
                 }
@@ -194,7 +202,7 @@ namespace VMUnityAutomation.Editor
             report.FeedbackWork = VmAutomationUssButtonFeedbackAuditor.Create(
                 usageIndex.Documents.Select(document => document.AssetPath), qualifiedPaths,
                 commonThemePath, issue => report.Record(issue, false), options.RejectDefaultControlAppearance,
-                rejectedSources: rejectedSources);
+                rejectedSources: rejectedSources, rejectFocusAppearance: options.RejectFocusAppearance);
             report.ButtonFeedback = report.FeedbackWork.Coverage;
             if (!deferNative) report.FeedbackWork.Drain();
             report.SortIssues();

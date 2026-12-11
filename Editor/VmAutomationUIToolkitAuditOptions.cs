@@ -15,11 +15,13 @@ namespace VMUnityAutomation.Editor
     internal sealed class VmAutomationUIToolkitAuditOptions
     {
         internal readonly List<string> AssetRoots;
+        internal readonly List<string> FocusStyleRoots;
         internal readonly List<string> RuntimeSourceRoots;
         internal readonly List<string> ExcludePaths;
         internal readonly bool UxmlTooltipAttributes;
         internal readonly bool UxmlLocalizedText;
         internal readonly bool RejectDefaultControlAppearance;
+        internal readonly bool RejectFocusAppearance;
         internal readonly bool ValidateWorkContextOwnership;
         internal readonly bool PixelGridEnabled;
         internal readonly int PixelGridStep;
@@ -30,14 +32,18 @@ namespace VMUnityAutomation.Editor
             IEnumerable<string> runtimeSourceRoots, IEnumerable<string> excludePaths,
             bool uxmlTooltipAttributes, bool uxmlLocalizedText, bool rejectDefaultControlAppearance, bool pixelGridEnabled, int pixelGridStep,
             IEnumerable<VmAutomationBuilderPreviewRequirement> requiredBuilderPreviews,
-            IEnumerable<string> requiredInteractionScopes, bool validateWorkContextOwnership)
+            IEnumerable<string> requiredInteractionScopes, bool validateWorkContextOwnership,
+            bool rejectFocusAppearance, IEnumerable<string> focusStyleRoots)
         {
             AssetRoots = NormalizeRoots(assetRoots, "Assets");
+            FocusStyleRoots = NormalizeRoots(focusStyleRoots, null);
+            if (FocusStyleRoots.Count == 0) FocusStyleRoots = AssetRoots;
             RuntimeSourceRoots = NormalizeRoots(runtimeSourceRoots, "Assets");
             ExcludePaths = NormalizeRoots(excludePaths, null);
             UxmlTooltipAttributes = uxmlTooltipAttributes;
             UxmlLocalizedText = uxmlLocalizedText;
             RejectDefaultControlAppearance = rejectDefaultControlAppearance;
+            RejectFocusAppearance = rejectFocusAppearance;
             ValidateWorkContextOwnership = validateWorkContextOwnership;
             PixelGridEnabled = pixelGridEnabled;
             PixelGridStep = Math.Max(1, pixelGridStep);
@@ -76,7 +82,8 @@ namespace VMUnityAutomation.Editor
 
             return new VmAutomationUIToolkitAuditOptions(assetRoots, runtimeRoots, excludePaths,
                 settings.UxmlTooltipAttributes, settings.UxmlLocalizedText, settings.RejectDefaultControlAppearance, pixelGridEnabled, pixelGridStep,
-                settings.RequiredBuilderPreviews, settings.RequiredInteractionScopes, settings.ValidateWorkContextOwnership);
+                settings.RequiredBuilderPreviews, settings.RequiredInteractionScopes, settings.ValidateWorkContextOwnership,
+                settings.RejectFocusAppearance, settings.FocusStyleRoots);
         }
 
         internal static VmAutomationUIToolkitAuditOptions FromProjectSettings(
@@ -88,13 +95,22 @@ namespace VMUnityAutomation.Editor
             return new VmAutomationUIToolkitAuditOptions(settings.AssetRoots,
                 settings.RuntimeSourceRoots, settings.ExcludePaths,
                 settings.UxmlTooltipAttributes, settings.UxmlLocalizedText, settings.RejectDefaultControlAppearance, settings.PixelGridEnabled,
-                settings.PixelGridStep, settings.RequiredBuilderPreviews, settings.RequiredInteractionScopes, settings.ValidateWorkContextOwnership);
+                settings.PixelGridStep, settings.RequiredBuilderPreviews, settings.RequiredInteractionScopes, settings.ValidateWorkContextOwnership,
+                settings.RejectFocusAppearance, settings.FocusStyleRoots);
         }
 
         internal bool Includes(string assetPath)
         {
             string normalized = VmAutomationUIToolkitAuditUtility.NormalizeAssetPath(assetPath);
             return AssetRoots.Any(root => IsAtOrBelow(normalized, root)) &&
+                   !ExcludePaths.Any(excluded => IsAtOrBelow(normalized, excluded));
+        }
+
+        internal bool IncludesFocusStyle(string assetPath)
+        {
+            string normalized = VmAutomationUIToolkitAuditUtility.NormalizeAssetPath(assetPath);
+            return RejectFocusAppearance && VmAutomationUIToolkitAuditUtility.IsStyleSheetPath(normalized) &&
+                   FocusStyleRoots.Any(root => IsAtOrBelow(normalized, root)) &&
                    !ExcludePaths.Any(excluded => IsAtOrBelow(normalized, excluded));
         }
 
@@ -110,6 +126,7 @@ namespace VMUnityAutomation.Editor
             return new Dictionary<string, object>
             {
                 { "roots", AssetRoots.ToArray() },
+                { "focusStyleRoots", FocusStyleRoots.ToArray() },
                 { "runtimeSourceRoots", RuntimeSourceRoots.ToArray() },
                 { "excludePaths", ExcludePaths.ToArray() },
                 { "requiredInteractionScopes", RequiredInteractionScopes.ToArray() },
@@ -128,6 +145,7 @@ namespace VMUnityAutomation.Editor
                         { "uxmlTooltipAttributes", UxmlTooltipAttributes },
                         { "uxmlLocalizedText", UxmlLocalizedText },
                         { "rejectDefaultControlAppearance", RejectDefaultControlAppearance },
+                        { "rejectFocusAppearance", RejectFocusAppearance },
                         { "validateWorkContextOwnership", ValidateWorkContextOwnership }
                     }
                 },

@@ -317,6 +317,28 @@ checks use hosts with qualified source and theme dependencies.
 `uitoolkit/migrate-legacy-gradients` reads the configured authoring scope. It
 reports the original declaration location in a dry run and applies the same edit
 that the optional `automaticAudit.migrateLegacyGradients` import setting uses.
+
+### Focus appearance
+
+Enable `rules.rejectFocusAppearance` to reject focus-dependent USS and TSS selectors
+in the stylesheet audit and its automatic import path. The rule covers focus,
+focus-visible and focus-within inside chained, grouped, negated and descendant
+selectors. Reports include the stylesheet, source line and selector. The rule
+does not accept per-selector suppressions.
+
+Set `focusStyleRoots` to scan owned styles outside the main authoring roots.
+This field defaults to `assetRoots`. The same `excludePaths` apply to both.
+Explicitly targeted runs check the requested stylesheet paths within this
+scope. The existing `automaticAudit.ussSingleUseStyles` switch controls
+automatic stylesheet findings.
+
+The USS and UXML audits also clone the authored layout hosts with their imported
+theme and compare resolved focus appearance with the pointer held in the
+same normal, hovered or pressed state. The pass includes focusable Labels,
+Buttons and generated field inputs, and samples both values for boolean fields
+and selection Buttons. It reports the focus owner, a changed property, and
+the number of owners and paired samples. Runtime-only screens and C# event
+effects still need a player-path test. Caret and text selection are input behavior.
 Only a legacy linear or radial background gradient with an unambiguous owner
 is eligible. A coexisting background image or an unresolved legacy value
 produces a finding for the author. The editor uses the same asset identity and

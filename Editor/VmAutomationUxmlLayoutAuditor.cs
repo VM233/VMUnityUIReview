@@ -227,7 +227,8 @@ namespace VMUnityAutomation.Editor
                     AssetPath = issue.AssetPath, Line = issue.Line, Element = issue.Selector,
                     ElementName = issue.Token, Kind = issue.Kind, Severity = issue.Severity,
                     Message = issue.Message, NativeStateScales = issue.NativeStateScales
-                }, false), options.RejectDefaultControlAppearance, workContext, rejectedSources);
+                }, false), options.RejectDefaultControlAppearance, workContext, rejectedSources,
+                rejectFocusAppearance: options.RejectFocusAppearance);
             report.ButtonFeedback = report.FeedbackWork.Coverage;
             if (!deferNative) report.FeedbackWork.Drain();
             report.SortIssues();

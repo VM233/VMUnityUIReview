@@ -13,11 +13,12 @@ namespace VMUnityAutomation.Editor
         internal static VmUiFeedbackWork Create(IEnumerable<string> uxmlPaths,
             IReadOnlyCollection<string> targetPaths, string themePath,
             Action<VmAutomationUssStyleAuditIssue> record, bool rejectDefaultControlAppearance,
-            VmUiFeedbackWork preflight = null, ISet<string> rejectedSources = null)
+            VmUiFeedbackWork preflight = null, ISet<string> rejectedSources = null, bool rejectFocusAppearance = false)
         {
             var coverage = new VmUiFeedbackCoverage
             {
-                ThemePath = themePath ?? ""
+                ThemePath = themePath ?? "",
+                FocusAppearanceChecked = rejectFocusAppearance
             };
             return new VmUiFeedbackWork(coverage,
                 Steps(uxmlPaths, targetPaths, themePath, record, rejectDefaultControlAppearance, coverage, preflight,
@@ -66,7 +67,7 @@ namespace VMUnityAutomation.Editor
                 using (CloneHostMarker.Auto()) root = asset.CloneTree();
                 List<VisualElement> nodes = Descendants(root, VmUiFeedbackCoverage.MaximumNodes);
                 Button[] buttons = nodes.OfType<Button>().ToArray();
-                if (buttons.Length == 0 && coverage.ControlSkins == null) continue;
+                if (buttons.Length == 0 && coverage.ControlSkins == null && !coverage.FocusAppearanceChecked) continue;
                 if (buttons.Length > VmUiFeedbackCoverage.MaximumButtons)
                     throw new InvalidOperationException("Native feedback host exceeds 128 Buttons: " + path);
                 var theme = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(themePath);
@@ -82,6 +83,9 @@ namespace VMUnityAutomation.Editor
                         yield return null;
                         foreach (object step in FieldSteps(panel, nodes, path, coverage, record)) yield return step;
                     }
+                    if (coverage.FocusAppearanceChecked)
+                        foreach (object step in VmUiFocusAppearanceAudit.Steps(panel, nodes, path, coverage, record))
+                            yield return step;
 #if UNITY_6000_6_OR_NEWER
                     if (!host.WholeHost)
                         buttons = (targetScope ?? (targetScope = new VmUiFeedbackStyleScope(

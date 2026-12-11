@@ -70,6 +70,7 @@ namespace VMUnityAutomation.Editor
             {
                 { "enabled", enabled },
                 { "migrateLegacyGradients", settings.AutomaticMigrateLegacyGradients },
+                { "rejectFocusAppearance", settings.RejectFocusAppearance },
                 { "changeSource", "asset-import" },
                 { "runCount", state.RunCount },
                 { "lastRunAt", state.LastRunAt },
@@ -145,7 +146,8 @@ namespace VMUnityAutomation.Editor
             VmAutomationUIToolkitAuditProjectSettings settings, VmAutomationUIToolkitAuditOptions options)
         {
             string normalized = VmAutomationUIToolkitAuditUtility.NormalizeAssetPath(assetPath);
-            if (!options.Includes(normalized))
+            if (!options.Includes(normalized) &&
+                !(settings.AutomaticUssSingleUseStyles && options.IncludesFocusStyle(normalized)))
                 return;
 
             bool queued = false;

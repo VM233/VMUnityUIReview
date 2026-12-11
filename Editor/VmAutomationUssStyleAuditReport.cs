@@ -17,6 +17,7 @@ namespace VMUnityAutomation.Editor
             new List<VmAutomationUssStyleAuditIssue>();
         public readonly List<string> Errors = new List<string>();
         public int ScannedStyleSheetCount;
+        internal int ScannedFocusStyleSheetCount;
         public int IndexedStyleSheetCount;
         public int IndexedUxmlCount;
         public int IndexedRuntimeSourceCount;
@@ -99,6 +100,7 @@ namespace VMUnityAutomation.Editor
                 { "success", Errors.Count == 0 && ButtonFeedback?.Complete != false },
                 { "passed", Passed },
                 { "scannedStyleSheets", ScannedStyleSheetCount },
+                { "scannedFocusStyleSheets", ScannedFocusStyleSheetCount },
                 { "indexedStyleSheets", IndexedStyleSheetCount },
                 { "indexedUxmlFiles", IndexedUxmlCount },
                 { "indexedRuntimeSources", IndexedRuntimeSourceCount },
